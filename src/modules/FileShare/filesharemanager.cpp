@@ -1,3 +1,4 @@
+// Author: kevingeorge
 #include "filesharemanager.h"
 
 // --- Qt Network Includes ---
@@ -15,6 +16,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
+#include <QSettings>
 #include <QDebug>
 #include <QJsonArray>
 #include <QUrlQuery>
@@ -22,7 +25,31 @@
 FileShareManager::FileShareManager(QObject *parent)
     : QObject{parent}
 {
-    qDebug() << "FileShareManager initialized.";
+    QSettings settings;
+    m_shareDirectory = settings.value("fileShareDirectory", getDownloadsPath()).toString();
+    if (m_shareDirectory.isEmpty() || !QDir(m_shareDirectory).exists()) {
+        m_shareDirectory = getDownloadsPath();
+    }
+    qDebug() << "FileShareManager initialized. Share directory:" << m_shareDirectory;
+}
+
+QString FileShareManager::getShareDirectory() const
+{
+    if (!m_shareDirectory.isEmpty() && QDir(m_shareDirectory).exists()) {
+        return m_shareDirectory;
+    }
+    return getDownloadsPath();
+}
+
+void FileShareManager::setShareDirectory(const QString &path)
+{
+    if (path.isEmpty() || !QDir(path).exists()) {
+        return;
+    }
+    m_shareDirectory = QDir::cleanPath(path);
+    QSettings settings;
+    settings.setValue("fileShareDirectory", m_shareDirectory);
+    emit newNotification(QString("Shared folder set to: %1").arg(m_shareDirectory));
 }
 
 
@@ -46,19 +73,23 @@ QHttpServerResponse FileShareManager::handleFileUploadRequest(const QHttpServerR
         return QHttpServerResponse(QHttpServerResponse::StatusCode::BadRequest);
     }
 
-    QString savePath = getDownloadsPath();
+    QString savePath = getShareDirectory();
     QString fullFilePath = savePath + "/" + fileName;
 
-    // Save the file
-    QFile file(fullFilePath);
+    // Atomic file write using QSaveFile
+    QSaveFile file(fullFilePath);
     if (!file.open(QIODevice::WriteOnly)) {
         qWarning() << "FileShareManager: Could not open file for writing:" << fullFilePath;
         emit newNotification(QString("Error: Could not save file %1.").arg(fileName));
         return QHttpServerResponse(QHttpServerResponse::StatusCode::InternalServerError);
     }
 
-    file.write(fileData);
-    file.close();
+    const qint64 written = file.write(fileData);
+    if (written != fileData.size() || !file.commit()) {
+        qWarning() << "FileShareManager: Failed to commit file:" << fullFilePath;
+        emit newNotification(QString("Error: Could not save file %1.").arg(fileName));
+        return QHttpServerResponse(QHttpServerResponse::StatusCode::InternalServerError);
+    }
 
     qDebug() << "File saved to" << fullFilePath;
 
@@ -82,8 +113,8 @@ QHttpServerResponse FileShareManager::handleFileListRequest(const QHttpServerReq
 {
     Q_UNUSED(request);
 
-    QDir downloadsDir(getDownloadsPath());
-    QStringList fileList = downloadsDir.entryList(QDir::Files); // Get all files
+    QDir shareDir(getShareDirectory());
+    QStringList fileList = shareDir.entryList(QDir::Files); // Get all files
 
     QJsonArray jsonArray;
     for (const QString &file : fileList) {
@@ -98,14 +129,14 @@ QHttpServerResponse FileShareManager::handleFileDownloadRequest(const QHttpServe
 {
     // Get the filename from the path
     // The path will be "/download/filename.txt"
-    QString filename = request.url().path().mid(10); // After "/download/"
+    QString filename = QUrl::fromPercentEncoding(request.url().path().mid(10).toUtf8()); // After "/download/"
 
     if (filename.isEmpty() || filename.contains("..") || filename.contains("/") || filename.contains("\\")) {
         qWarning() << "FileShareManager: Denied unsafe file request:" << filename;
         return QHttpServerResponse(QHttpServerResponse::StatusCode::BadRequest);
     }
 
-    QString fullPath = getDownloadsPath() + "/" + filename;
+    QString fullPath = getShareDirectory() + "/" + filename;
     QFile file(fullPath);
     if (!file.exists()) {
         qWarning() << "FileShareManager: Requested file not found:" << fullPath;

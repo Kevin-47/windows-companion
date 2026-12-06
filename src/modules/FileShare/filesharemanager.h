@@ -1,3 +1,4 @@
+// Author: kevingeorge
 #ifndef FILESHAREMANAGER_H
 #define FILESHAREMANAGER_H
 
@@ -18,6 +19,8 @@ public:
 
     // @brief Gets the local (Wi-Fi) IP address of this PC. return a string (e.g., "192.168.1.10") or "Not Found".
     static QString getLocalIpAddress();
+    QString getShareDirectory() const;
+    void setShareDirectory(const QString &path);
 
 public slots:
     /**
@@ -37,6 +40,7 @@ signals:
 
 private:
     QString getDownloadsPath() const;
+    QString m_shareDirectory;
 
 };
 

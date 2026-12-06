@@ -7,6 +7,8 @@
 
 class LocalShareServer;
 class FileShareManager;
+class QLabel;
+class QPushButton;
 
 namespace Ui {
 class FileShareWidget;
@@ -32,10 +34,13 @@ private:
     Ui::FileShareWidget *ui;
     LocalShareServer* server;
     FileShareManager* manager;
+    QLabel* shareFolderLabel = nullptr;
+    QPushButton* changeFolderButton = nullptr;
 
 private slots:
     // Slot for the Start/Stop button
     void on_toggleServerButton_toggled(bool checked);
+    void onChangeFolderClicked();
 
     // Slot for server status signals
     void onServerStatusChanged(bool running, const QString &serverUrl);
