@@ -9,6 +9,9 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QFileDialog>
+#include <QListWidget>
+#include <QGroupBox>
+#include <QVBoxLayout>
 
 using qrcodegen::QrCode;
 
@@ -46,6 +49,22 @@ FileShareWidget::FileShareWidget(LocalShareServer* server,
 
     connect(changeFolderButton, &QPushButton::clicked,
             this, &FileShareWidget::onChangeFolderClicked);
+
+    // Connected Devices Panel
+    QGroupBox *devicesGroup = new QGroupBox("Connected Devices", this);
+    QVBoxLayout *devicesLayout = new QVBoxLayout(devicesGroup);
+    connectedDevicesList = new QListWidget(devicesGroup);
+    connectedDevicesList->setMaximumHeight(110);
+    disconnectDeviceButton = new QPushButton("Disconnect Selected Device", devicesGroup);
+    devicesLayout->addWidget(connectedDevicesList);
+    devicesLayout->addWidget(disconnectDeviceButton);
+    ui->verticalLayout->insertWidget(5, devicesGroup);
+
+    connect(server, &LocalShareServer::connectedDevicesChanged,
+            this, &FileShareWidget::onConnectedDevicesChanged);
+    connect(disconnectDeviceButton, &QPushButton::clicked,
+            this, &FileShareWidget::onDisconnectDeviceClicked);
+    onConnectedDevicesChanged();
 }
 
 FileShareWidget::~FileShareWidget()
@@ -76,6 +95,40 @@ void FileShareWidget::onChangeFolderClicked()
     if (!dir.isEmpty()) {
         manager->setShareDirectory(dir);
         shareFolderLabel->setText(QString("Shared Folder: %1").arg(manager->getShareDirectory()));
+    }
+}
+
+void FileShareWidget::onConnectedDevicesChanged()
+{
+    connectedDevicesList->clear();
+    const auto devices = server->getConnectedDevices();
+    if (devices.isEmpty()) {
+        QListWidgetItem *emptyItem = new QListWidgetItem("No devices connected");
+        emptyItem->setFlags(Qt::NoItemFlags);
+        connectedDevicesList->addItem(emptyItem);
+        disconnectDeviceButton->setEnabled(false);
+        return;
+    }
+
+    disconnectDeviceButton->setEnabled(true);
+    for (const auto &dev : devices) {
+        QListWidgetItem *item = new QListWidgetItem(
+            QString("%1 (%2) — since %3").arg(dev.deviceName, dev.peerAddress, dev.connectedAt)
+        );
+        item->setData(Qt::UserRole, dev.id);
+        connectedDevicesList->addItem(item);
+    }
+}
+
+void FileShareWidget::onDisconnectDeviceClicked()
+{
+    QListWidgetItem *item = connectedDevicesList->currentItem();
+    if (!item) {
+        return;
+    }
+    QString deviceId = item->data(Qt::UserRole).toString();
+    if (!deviceId.isEmpty()) {
+        server->disconnectDevice(deviceId);
     }
 }
 
