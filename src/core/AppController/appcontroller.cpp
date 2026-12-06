@@ -99,7 +99,7 @@ void AppController::onSystemClipboardChanged()
 void AppController::setupTray(){
     trayIcon = new QSystemTrayIcon(this);
     trayIcon->setIcon(QIcon(":/resources/icons/app_icon.png"));
-    trayIcon->setToolTip("android-companion");
+    trayIcon->setToolTip("windows-companion");
 
     trayMenu = new QMenu(nullptr);
     trayMenu->addAction("Open", this, [=](){

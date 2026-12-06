@@ -12,17 +12,17 @@
 int main(int argc, char *argv[])
 {
     QCoreApplication::setOrganizationName("DoonMadOrg");
-    QCoreApplication::setApplicationName("android-companion");
+    QCoreApplication::setApplicationName("windows-companion");
 
     // Initialize the action registry
     ActionRegistry::registerDefaultActions();
 
     // Single Instance Check
-    QSharedMemory shared("android-companion_SingleInstance_Key");
+    QSharedMemory shared("windows-companion_SingleInstance_Key");
     if (!shared.create(512, QSharedMemory::ReadWrite)) {
         // App is already running, find the window and bring it to front
 #ifdef Q_OS_WIN
-        HWND hwnd = FindWindowW(NULL, L"android-companion");
+        HWND hwnd = FindWindowW(NULL, L"windows-companion");
         if (hwnd) {
             ShowWindow(hwnd, SW_RESTORE);
             SetForegroundWindow(hwnd);

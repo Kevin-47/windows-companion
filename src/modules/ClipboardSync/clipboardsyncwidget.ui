@@ -73,7 +73,7 @@
    <item>
     <widget class="QLabel" name="appInfoLabel">
      <property name="text">
-      <string>&lt;b&gt;Companion App (Recommended for Sync):&lt;/b&gt;&lt;br&gt;PC to Phone clipboard sync works automatically via the background companion app.&lt;br&gt;&lt;br&gt;&lt;b&gt;Important Note:&lt;/b&gt; Phone to PC automatic background sync is restricted by Android/iOS security. To send text from your Phone to your PC, please scan the QR code in the 'Local File Share' module and use the manual 'Push to PC' text box on the web page.&lt;br&gt;&lt;br&gt;&lt;a href=&quot;https://github.com/DoonMad/TowerToys-Companion/releases/download/v1.0.0/app-debug.apk&quot;&gt;Download Companion App APK (v1.0.0)&lt;/a&gt;</string>
+      <string>&lt;b&gt;Companion App (Recommended for Sync):&lt;/b&gt;&lt;br&gt;PC to Phone clipboard sync works automatically via the background companion app.&lt;br&gt;&lt;br&gt;&lt;b&gt;Important Note:&lt;/b&gt; Phone to PC automatic background sync is restricted by Android/iOS security. To send text from your Phone to your PC, please scan the QR code in the 'Local File Share' module and use the manual 'Push to PC' text box on the web page.&lt;br&gt;&lt;br&gt;&lt;a href=&quot;https://github.com/DoonMad/android-companion/releases/latest&quot;&gt;Download android-companion APK&lt;/a&gt;</string>
      </property>
      <property name="wordWrap">
       <bool>true</bool>

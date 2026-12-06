@@ -43,7 +43,7 @@ QString MacroManager::getSavePath() const
     // Finding a standard, writable location for app data
     QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 
-    // On Windows, this is C:/Users/<User>/AppData/Roaming/DoonMadOrg/android-companion
+    // On Windows, this is C:/Users/<User>/AppData/Roaming/DoonMadOrg/windows-companion
     QDir dir(path);
     if (!dir.exists()) {
         dir.mkpath("."); // Createing a folder if it doesn't exist

@@ -1,130 +1,171 @@
-# android-companion
+<div align="center">
 
-A modular desktop productivity utility for Windows, built with **C++ and Qt**.
+# windows-companion
 
----
+**A modular, local-first productivity & cross-device bridge for Windows — built with C++17 & Qt 6.**
 
-## Overview
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D4?style=flat-square&logo=windows)](https://github.com/DoonMad/windows-companion)
+[![C++](https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat-square&logo=cplusplus)](https://isocpp.org/)
+[![Qt](https://img.shields.io/badge/Qt-6%20(Widgets%20%7C%20HttpServer%20%7C%20WebSockets)-41CD52?style=flat-square&logo=qt)](https://www.qt.io/)
+[![Release](https://img.shields.io/badge/Version-v1.1.0-informational?style=flat-square)](https://github.com/DoonMad/windows-companion/releases/latest)
 
-android-companion is a system-level productivity toolkit designed for power users.  
-It runs in the background via the system tray and provides multiple independent utilities through a single unified interface.
+[Download Desktop](https://github.com/DoonMad/windows-companion/releases/latest) • [Android Companion](https://github.com/DoonMad/android-companion) • [Architecture](#-architecture) • [Roadmap](#-roadmap--future-enhancements)
 
-Core principles:
-- Modular design
-- Background-first execution
-- Local-first communication (no cloud dependency)
-
----
-
-## Features (v1.1.0)
-
-### 🧩 Modular Architecture
-- PowerToys-style modular system
-- Utilities can be enabled/disabled independently
-- New modules can be added with minimal coupling
+</div>
 
 ---
 
-### ⚡ Macro Manager
-- Create macros consisting of multiple actions:
-  - Open Application
-  - Open URL
-  - Type Keystroke *(partial support)*
-  - Open VS Code Folder
-  - Open Folder
-  - Run Command
-  - Delay
-- **✨ AI Macro Generation (Powered by Gemini):**
-  - Generate complete automation sequences dynamically using natural language prompts.
-  - Understands context (recognizes website URLs, specific software, and dynamically resolves user directory paths).
-  - Built-in security guardrails to ensure output strictly matches macro formatting.
-- Assign global hotkeys (shortcuts) to trigger macros
-- Edit existing macros and actions
-- Macros persist across application restarts
+## 📖 Overview
+
+**windows-companion** is a lightweight, tray-first desktop utility suite designed for power users. It combines **AI-assisted macro automation**, **LAN file sharing**, and **real-time clipboard synchronization** with your mobile devices—all running locally without cloud lock-in.
+
+### Core Principles
+- **Modular Design:** Independent utilities loaded dynamically via `ModuleManager` and `resources/modules.json`.
+- **Background-First Execution:** Lives discreetly in the Windows system tray with single-instance protection and optional launch-on-startup.
+- **Local-First Communication:** File transfers and clipboard sync stay strictly on your local Wi-Fi network over HTTP & WebSockets.
 
 ---
+
+## ✨ Features (v1.1.0)
+
+### ⚡ Macro Manager & AI Automation
+- **Multi-Step Macros:** Chain actions including `OpenAppAction`, `OpenURLAction`, `OpenFolderAction`, `OpenVSCodeFolderAction`, `RunCommandAction`, `TypeKeystrokeAction`, and non-blocking `DelayAction`.
+- **✨ Gemini AI Macro Generation:** Describe a workflow in plain English and generate structured JSON macros automatically using `AIManager` (with `application/json` structured output and user-path resolution).
+- **Global Hotkeys:** Bind any macro to system-wide keyboard shortcuts powered by `QHotkey`.
+- **Persistent Storage:** Macros are automatically saved and restored from `%APPDATA%/DoonMadOrg/windows-companion/macros.json`.
 
 ### 🌐 Local File Share
-- Start a local web server accessible over Wi-Fi
-- Upload files from any device’s browser to the PC’s Downloads folder
-- Download files from the PC to other devices
-- Connect via URL or QR code
+- **Built-in LAN Server:** Spin up an embedded `QHttpServer` + `QWebSocketServer` over Wi-Fi with automatic physical-adapter IP detection (filtering out virtual adapters like Hyper-V, WSL, and VirtualBox).
+- **QR Code Pairing:** Scan a generated QR code (`qrcodegen`) from any phone browser to connect instantly.
+- **Browser Upload & Download:** Send files to your PC's `Downloads` folder or download files from PC to mobile.
+
+### 📋 Clipboard Sync (PC ↔ Device)
+- **Real-Time PC → Mobile Push:** Copies made on Windows are automatically broadcast over WebSockets to connected `android-companion` clients.
+- **Mobile → PC Push:** Send text from your phone to your PC clipboard via `/clipboard_push` or the companion app.
+
+### ⚙️ System & Customization
+- Single-instance enforcement (`QSharedMemory` + Win32 window focus)
+- System tray background mode
+- Windows startup registry toggle
+- Light / Dark theme support
 
 ---
 
-### 📋➡️📱 Clipboard Sync (PC → Device)
-- Automatically pushes text copied on the PC to connected devices
-- Works via Android companion app
-- Requires Local File Share server to be running
+## 🏗 Architecture
 
----
+```mermaid
+flowchart LR
+    UI["MainWindow & Module Widgets\n(MacroManager | FileShare | ClipboardSync | Settings)"]
+    AC["AppController\n(Tray, Clipboard Hook, Lifecycle)"]
+    MM["MacroManager + ActionRegistry\n(JSON Persistence & Execution)"]
+    HK["HotkeyManager\n(QHotkey Global Shortcuts)"]
+    AI["AIManager\n(Gemini API Client)"]
+    LS["LocalShareServer\n(QHttpServer + QWebSocketServer)"]
+    FS["FileShareManager\n(/files, /upload, /download)"]
+    CS["ClipboardSyncManager\n(/clipboard, /clipboard_push)"]
+    PH["android-companion / Mobile Browser\n(Same Wi-Fi LAN)"]
 
-### ⚙️ System & Settings
-- Runs discreetly via system tray
-- Option to start automatically on Windows startup
-- Selectable visual theme (Light / Dark)
+    UI <--> AC
+    AC --> MM
+    AC --> HK
+    AC --> LS
+    MM --> AI
+    HK --> MM
+    LS --> FS
+    LS --> CS
+    LS <-->|HTTP & WebSocket| PH
+```
 
----
+### Directory Structure
 
-## 📱 Companion App (Android)
-
-For a better clipboard sync experience, especially reliable background syncing, an optional Android companion app is available.
-
-- Built with **Kotlin**
-- Provides enhanced clipboard sync support
-
-👉 Companion App Repository & APK:  
-https://github.com/DoonMad/TowerToys-Companion
-
----
-
-## 🌐 Website
-
-Product website and documentation:
-
-👉 https://github.com/DoonMad/TowerToys-Website
+```text
+windows-companion/
+├── lib/
+│   ├── QHotkey/                 # Cross-platform global hotkey library
+│   └── qrcodegen/               # QR code generator
+├── resources/
+│   ├── icons/                   # App & module icons
+│   ├── styles/style.qss         # Global Qt stylesheet
+│   └── modules.json             # Dynamic sidebar module registry
+├── src/
+│   ├── core/
+│   │   ├── Actions/             # Action interface, ActionRegistry & concrete actions
+│   │   ├── AI/                  # AIManager (Gemini structured JSON macro generator)
+│   │   ├── AppController/       # Core orchestrator, system tray & clipboard listener
+│   │   ├── HotkeyManager/       # Global hotkey registration & shortcut recorder
+│   │   ├── LocalShareServer/    # Embedded HTTP/WebSocket server & web UI
+│   │   └── Utils/               # App discovery helpers
+│   ├── modules/
+│   │   ├── MacroManager/        # Macro model, persistence, AI & action dialogs
+│   │   ├── FileShare/           # LAN file upload/download handlers & UI
+│   │   └── ClipboardSync/       # Clipboard sync manager & UI
+│   └── ui/                      # Welcome & Settings views
+├── CMakeLists.txt
+├── main.cpp
+├── mainwindow.cpp / .h / .ui
+└── windows-companion.iss        # Inno Setup Windows installer script
+```
 
 ---
 
 ## 🛠 Tech Stack
 
-- **Desktop:** C++, Qt 6 (Widgets), CMake  
-- **Mobile:** Kotlin, Android  
-- **Website:** React (Vite), Tailwind CSS  
-
-
-## Installation ⬇️
-
-### 🖥 Desktop Application (Windows)
-Download the latest Windows installer:
-
-- **[Download TowerToys Desktop (v1.1.0)](https://github.com/DoonMad/TowerToys/releases/latest)**
+| Component | Technology |
+| :--- | :--- |
+| **Desktop App** | C++17, Qt 6 (`Widgets`, `Core`, `Network`, `HttpServer`, `WebSockets`, `Svg`), CMake |
+| **Android Companion** | Kotlin, Android ([`DoonMad/android-companion`](https://github.com/DoonMad/android-companion)) |
+| **Installer** | Inno Setup (`windows-companion.iss`) |
 
 ---
 
-### 📱 Companion App (Android)
-For clipboard sync, install the Android companion app:
+## 🚀 Getting Started
 
-- **[TowerToys Companion – APK Download](https://github.com/DoonMad/TowerToys-Companion/releases/latest)**
+### Prerequisites
+- **Qt 6** (with `Widgets`, `Network`, `HttpServer`, `WebSockets`, `Svg`)
+- **CMake** 3.16+ and a C++17 compiler (MSVC or MinGW-w64)
+
+### Build from Source
+
+```powershell
+git clone https://github.com/DoonMad/windows-companion.git
+cd windows-companion
+
+cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH="C:\Qt\6.x.x\mingw_64"
+cmake --build build
+```
+
+### Pre-built Releases
+- **Windows Desktop:** [Download windows-companion (Latest Release)](https://github.com/DoonMad/windows-companion/releases/latest)
+- **Android Companion:** [Download android-companion APK](https://github.com/DoonMad/android-companion/releases/latest)
 
 ---
 
-## How to Use 🤔
+## 🗺 Roadmap & Future Enhancements
 
-1. Install and run android-companion (appears in system tray)
-2. Click tray icon to open the main window
-3. Navigate modules using the left panel
+### Phase 1 — Security, Reliability & Polish *(Next Up)*
+- [ ] **LAN Pairing PIN / Session Token:** 4–6 digit PIN or QR-embedded token so unauthorized devices on public Wi-Fi cannot access `/files` or `/clipboard_push`.
+- [ ] **Streaming File Transfers:** Stream large uploads/downloads in chunks instead of buffering files in memory, plus configurable shared folder selection.
+- [ ] **Encrypted API Key Storage:** Protect the Gemini API key with Windows DPAPI (`CryptProtectData`) instead of plain `QSettings`.
+- [ ] **Unified Action Serialization:** Align `ActionRegistry` keys with `macros.json` to eliminate duplicate serialization logic.
 
-### File Share / Clipboard Sync
-1. Go to **Local File Share & Sync Server**
-2. Click **Start Server**
-3. On another device (same Wi-Fi):
-   - Open the displayed URL or scan QR code  
-   **OR**
-   - Use the Companion App for clipboard sync
+### Phase 2 — Rich Clipboard & Cross-Device Sync
+- [ ] **Persistent Clipboard History:** Local SQLite database storing text & image clips with instant search, pinned snippets, and click-to-recopy.
+- [ ] **AI Clipboard Actions:** One-click summarize, grammar fix, code/JSON formatting, and translation on any copied text.
+- [ ] **Connected Devices Panel:** View connected `android-companion` / browser clients, approve or disconnect devices, and send targeted pushes.
+- [ ] **Notification & Media Bridge:** Mirror Android notifications to Windows toast notifications and control PC media playback from mobile.
+
+### Phase 3 — Command Palette & Smart Macros
+- [ ] **Quick Launcher (`Ctrl+Space` / `Alt+Space`):** Spotlight/Raycast-style floating bar to run macros, search clipboard history, launch apps, or trigger one-off AI prompts.
+- [ ] **Live Macro Recorder:** Record real keystrokes, app switches, and delays directly into a macro.
+- [ ] **Conditional & Scriptable Actions:** Add `If App Running`, `Loop`, `Clipboard Variable`, and PowerShell/Python script actions.
+
+### Phase 4 — New Modular Windows Utilities
+- [ ] **Window Manager / Snap Zones:** Custom window tiling layouts and hotkeys.
+- [ ] **Always-on-Top & Opacity Pin:** Shortcut to pin any window above others or adjust transparency.
+- [ ] **Text Expander / Snippets:** System-wide auto-expansion for shortcuts like `;email` or `;sig`.
+- [ ] **Screen Color Picker & Quick OCR:** Eyedropper + Windows native OCR to copy text directly from any screen region.
 
 ---
 
-## Known Issues (v1.1.0) ⚠️
-
-- Phone → PC clipboard sync is not fully automated natively due to Android background limitations (requires Companion App).
+## ⚠️ Known Issues (v1.1.0)
+- Phone → PC automatic background clipboard sync is restricted on modern Android/iOS versions; use **android-companion** or the web UI's **Push to PC** box.
