@@ -40,9 +40,12 @@
 - **QR Code Auto-Pairing:** Scan the generated QR code (`qrcodegen`) from any phone browser to connect and authenticate automatically.
 - **Custom Shared Folder & Atomic Uploads:** Choose any local folder to share (persisted in settings, defaulting to `Downloads`) with safe filename sanitization and atomic `QSaveFile` writes.
 
-### 📋 Clipboard Sync (PC ↔ Device)
+### 📋 Clipboard Sync & History (PC ↔ Device)
+- **Persistent SQLite Clipboard History:** Stores text and image clips locally (`clipboard_history.db`) with instant search, pinned snippets, thumbnails, and one-click recopy.
+- **✨ AI Clipboard Actions:** Run Gemini-powered transformations (**Summarize**, **Fix Grammar**, **Format JSON/Code**, **Translate**, **Make Concise**) on any text clip in history.
 - **Real-Time PC → Mobile Push:** Copies made on Windows are automatically broadcast over authenticated WebSockets to connected `android-companion` clients.
-- **Mobile → PC Push:** Send text from your phone to your PC clipboard via `/clipboard_push` or the companion app.
+- **Mobile → PC Push, Notifications & Media Remote:** Send text via `/clipboard_push`, mirror Android notifications to Windows system tray toasts via `/notify`, and control PC media/volume from `/media` or the built-in web UI.
+- **Connected Devices Panel:** View active WebSocket clients (name, IP, connection time) and disconnect devices directly from the desktop UI.
 
 ### ⚙️ System & Customization
 - Single-instance enforcement (`QSharedMemory` + Win32 window focus)
@@ -150,11 +153,11 @@ cmake --build build
 - [x] **Encrypted API Key Storage:** Windows DPAPI (`CryptProtectData` / `CryptUnprotectData`) protection for the Gemini API key via `SecureStorage`.
 - [x] **Unified Action Serialization:** `ActionRegistry` aliases so `MacroManager::loadMacros()` shares a single factory path with `AIManager`.
 
-### Phase 2 — Rich Clipboard & Cross-Device Sync
-- [ ] **Persistent Clipboard History:** Local SQLite database storing text & image clips with instant search, pinned snippets, and click-to-recopy.
-- [ ] **AI Clipboard Actions:** One-click summarize, grammar fix, code/JSON formatting, and translation on any copied text.
-- [ ] **Connected Devices Panel:** View connected `android-companion` / browser clients, approve or disconnect devices, and send targeted pushes.
-- [ ] **Notification & Media Bridge:** Mirror Android notifications to Windows toast notifications and control PC media playback from mobile.
+### Phase 2 — Rich Clipboard & Cross-Device Sync *(Completed)*
+- [x] **Persistent Clipboard History:** Local SQLite database (`ClipboardHistoryStore`) storing text & image clips with search, pinned snippets, and click-to-recopy.
+- [x] **AI Clipboard Actions:** One-click summarize, grammar fix, code/JSON formatting, translation, and concise rewrite via `AIManager::transformText`.
+- [x] **Connected Devices Panel:** View connected `android-companion` / browser WebSocket clients and disconnect devices from `FileShareWidget`.
+- [x] **Notification & Media Bridge:** Mirror mobile notifications to Windows tray toasts (`/notify`) and control PC media/volume (`/media` + web Media Remote).
 
 ### Phase 3 — Command Palette & Smart Macros
 - [ ] **Quick Launcher (`Ctrl+Space` / `Alt+Space`):** Spotlight/Raycast-style floating bar to run macros, search clipboard history, launch apps, or trigger one-off AI prompts.

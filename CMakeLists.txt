@@ -45,7 +45,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
-    find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Widgets Network HttpServer WebSockets Svg)
+    find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Widgets Network HttpServer WebSockets Svg Sql)
     qt_add_executable(windows-companion
         MANUAL_FINALIZATION
         ${PROJECT_SOURCES}
@@ -83,6 +83,8 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
         src/core/LocalShareServer/localshareserver.h src/core/LocalShareServer/localshareserver.cpp
         src/modules/ClipboardSync/clipboardsyncmanager.h
         src/modules/ClipboardSync/clipboardsyncmanager.cpp
+        src/modules/ClipboardSync/clipboardhistorystore.h
+        src/modules/ClipboardSync/clipboardhistorystore.cpp
         src/modules/ClipboardSync/clipboardsyncwidget.h
         src/modules/ClipboardSync/clipboardsyncwidget.cpp
         src/modules/ClipboardSync/clipboardsyncwidget.ui
@@ -125,6 +127,7 @@ target_link_libraries(windows-companion PRIVATE
     Qt${QT_VERSION_MAJOR}::HttpServer
     Qt${QT_VERSION_MAJOR}::WebSockets
     Qt${QT_VERSION_MAJOR}::Svg
+    Qt${QT_VERSION_MAJOR}::Sql
 )
 
 if(WIN32)
