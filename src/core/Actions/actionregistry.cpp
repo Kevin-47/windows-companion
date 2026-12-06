@@ -55,6 +55,14 @@ void ActionRegistry::registerDefaultActions()
                         "Simulate typing text keystrokes.",
                         "// For 'Type Keystroke', provide 'text' (string to type).",
                         [](const QJsonObject& obj) { return QSharedPointer<TypeKeystrokeAction>::create(obj["text"].toString()); });
+
+    // Register legacy/serialized JSON type aliases for unified deserialization
+    reg->registerAlias("OpenAppAction", "Open App");
+    reg->registerAlias("OpenURLAction", "Open URL");
+    reg->registerAlias("RunCommandAction", "Run Command");
+    reg->registerAlias("OpenFolderAction", "Open Folder");
+    reg->registerAlias("OpenVSCodeFolderAction", "Open Folder in VS Code");
+    reg->registerAlias("TypeKeystrokeAction", "Type Keystroke");
 }
 
 ActionRegistry::ActionRegistry()
@@ -78,10 +86,16 @@ void ActionRegistry::registerAction(const QString& typeName,
     m_actions.insert(typeName, info);
 }
 
+void ActionRegistry::registerAlias(const QString& alias, const QString& targetTypeName)
+{
+    m_aliases.insert(alias, targetTypeName);
+}
+
 QSharedPointer<Action> ActionRegistry::createAction(const QString& typeName, const QJsonObject& jsonObj) const
 {
-    if (m_actions.contains(typeName)) {
-        return m_actions.value(typeName).factory(jsonObj);
+    const QString resolvedType = m_aliases.value(typeName, typeName);
+    if (m_actions.contains(resolvedType)) {
+        return m_actions.value(resolvedType).factory(jsonObj);
     }
     return nullptr;
 }

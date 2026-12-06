@@ -1,19 +1,14 @@
+// Author: kevingeorge
 #include "macromanager.h"
 #include "QDebug"
 #include "macro.h"
+#include "Actions/actionregistry.h"
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QStandardPaths>
 #include <QDir>
-#include "Actions/openappaction.h"
-#include "Actions/openurlaction.h"
-#include "Actions/typekeystrokeaction.h"
-#include "Actions/openvscodefolderaction.h"
-#include "Actions/openfolderaction.h"
-#include "Actions/runcommandaction.h"
-#include "Actions/delayaction.h"
 
 MacroManager::MacroManager(QObject *parent)
     : QObject{parent}
@@ -113,20 +108,9 @@ void MacroManager::loadMacros()
             QJsonObject actionObj = actionVal.toObject();
             QString type = actionObj["type"].toString();
 
-            if (type == "OpenAppAction") {
-                macro->addAction(QSharedPointer<OpenAppAction>::create(actionObj["path"].toString()));
-            } else if (type == "OpenURLAction") {
-                macro->addAction(QSharedPointer<OpenURLAction>::create(actionObj["url"].toString()));
-            } else if (type == "TypeKeystrokeAction") {
-                macro->addAction(QSharedPointer<TypeKeystrokeAction>::create(actionObj["text"].toString()));
-            } else if (type == "OpenVSCodeFolderAction") {
-                macro->addAction(QSharedPointer<OpenVSCodeFolderAction>::create(actionObj["path"].toString()));
-            } else if (type == "OpenFolderAction") {
-                macro->addAction(QSharedPointer<OpenFolderAction>::create(actionObj["path"].toString()));
-            } else if (type == "RunCommandAction") {
-                macro->addAction(QSharedPointer<RunCommandAction>::create(actionObj["command"].toString()));
-            } else if (type == "Delay") {
-                macro->addAction(QSharedPointer<DelayAction>::create(actionObj["delayMs"].toInt()));
+            QSharedPointer<Action> action = ActionRegistry::instance()->createAction(type, actionObj);
+            if (action) {
+                macro->addAction(action);
             } else {
                 qWarning() << "Unknown action type in macros.json:" << type;
             }

@@ -26,6 +26,7 @@ public:
                         const QString& description,
                         const QString& jsonSchema,
                         std::function<QSharedPointer<Action>(const QJsonObject&)> factory);
+    void registerAlias(const QString& alias, const QString& targetTypeName);
 
     QSharedPointer<Action> createAction(const QString& typeName, const QJsonObject& jsonObj) const;
     
@@ -37,6 +38,7 @@ private:
 
     static ActionRegistry* s_instance;
     QMap<QString, ActionInfo> m_actions;
+    QMap<QString, QString> m_aliases;
 };
 
 #endif // ACTIONREGISTRY_H
