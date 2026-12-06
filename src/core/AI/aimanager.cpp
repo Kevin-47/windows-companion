@@ -1,4 +1,6 @@
+// Author: kevingeorge
 #include "aimanager.h"
+#include "Utils/securestorage.h"
 #include <QSettings>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -17,8 +19,7 @@ AIManager::AIManager(QObject *parent) : QObject(parent)
 
 bool AIManager::generateMacro(const QString &prompt)
 {
-    QSettings settings;
-    QString apiKey = settings.value("geminiApiKey", "").toString();
+    QString apiKey = SecureStorage::loadSecret("geminiApiKey");
     if (apiKey.isEmpty()) {
         return false;
     }

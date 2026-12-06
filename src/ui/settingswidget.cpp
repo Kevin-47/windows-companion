@@ -1,5 +1,6 @@
 #include "settingswidget.h"
 #include "ui_settingswidget.h"
+#include "Utils/securestorage.h"
 
 #include <QStyleFactory> // To get available styles
 #include <QApplication>  // To apply the style
@@ -40,10 +41,9 @@ void SettingsWidget::onStartupCheckBoxToggled(bool checked)
 
 void SettingsWidget::onSaveApiKeyClicked()
 {
-    QString text = ui->apiKeyLineEdit->text();
-    QSettings settings;
-    settings.setValue("geminiApiKey", text);
-    qDebug() << "Saved Gemini API Key";
+    QString text = ui->apiKeyLineEdit->text().trimmed();
+    SecureStorage::saveSecret("geminiApiKey", text);
+    qDebug() << "Saved Gemini API Key securely";
 }
 
 void SettingsWidget::onStyleComboBoxCurrentIndexChanged(int index)
@@ -82,7 +82,7 @@ void SettingsWidget::loadSettings()
     ui->startupCheckBox->setChecked(startOnStartup);
     qDebug() << "Loaded startOnStartup setting:" << startOnStartup;
 
-    QString apiKey = settings.value("geminiApiKey", "").toString();
+    QString apiKey = SecureStorage::loadSecret("geminiApiKey");
     ui->apiKeyLineEdit->setText(apiKey);
     qDebug() << "Loaded Gemini API Key";
 }
