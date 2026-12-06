@@ -1,3 +1,4 @@
+// Author: kevingeorge
 #include "localshareserver.h"
 #include <QWebSocketServer>
 #include <QWebSocket>
@@ -6,6 +7,8 @@
 #include <QJsonObject>
 #include <QDebug>
 #include <QTcpServer>
+#include <QRandomGenerator>
+#include <QUrlQuery>
 #include <FileShare/filesharemanager.h>
 #include <ClipboardSync/clipboardsyncmanager.h>
 
@@ -21,6 +24,9 @@ LocalShareServer::LocalShareServer(QObject *parent)
 
     // Route "/upload"
     httpServer.route("/upload", QHttpServerRequest::Method::Post, [this](const QHttpServerRequest &request) {
+        if (!isAuthorizedRequest(request)) {
+            return QHttpServerResponse(QHttpServerResponse::StatusCode::Unauthorized);
+        }
         if (fileShareManager) {
             return fileShareManager->handleFileUploadRequest(request);
         }
@@ -28,19 +34,23 @@ LocalShareServer::LocalShareServer(QObject *parent)
     });
 
     // Route "/clipboard"
-    // Same as above, just emit a signal for the ClipboardManager
     httpServer.route("/clipboard", QHttpServerRequest::Method::Get, [this](const QHttpServerRequest &req, QHttpServerResponder &res) {
-        // Directly call the ClipboardSyncManager (if set)
+        if (!isAuthorizedRequest(req)) {
+            res.sendResponse(QHttpServerResponse(QHttpServerResponse::StatusCode::Unauthorized));
+            return;
+        }
         if (clipboardSyncManager) {
             clipboardSyncManager->handleClipboardDataRequest(req, res);
         } else {
-            // Fallback if manager isn't set (send error)
             res.sendResponse(QHttpServerResponse(QHttpServerResponse::StatusCode::InternalServerError));
         }
     });
 
     // Route "/clipboard_push"
     httpServer.route("/clipboard_push", QHttpServerRequest::Method::Post, [this](const QHttpServerRequest &req) {
+        if (!isAuthorizedRequest(req)) {
+            return QHttpServerResponse(QHttpServerResponse::StatusCode::Unauthorized);
+        }
         if (clipboardSyncManager) {
             clipboardSyncManager->onMobileTextReceived(QString::fromUtf8(req.body()));
         }
@@ -49,22 +59,24 @@ LocalShareServer::LocalShareServer(QObject *parent)
 
     httpServer.route("/files", QHttpServerRequest::Method::Get,
                      [this](const QHttpServerRequest &req) {
-                         // Directly call the manager (if it exists)
+                         if (!isAuthorizedRequest(req)) {
+                             return QHttpServerResponse(QHttpServerResponse::StatusCode::Unauthorized);
+                         }
                          if (fileShareManager) {
                              return fileShareManager->handleFileListRequest(req);
                          }
-                         // Fallback if manager isn't set
                          return QHttpServerResponse(QHttpServerResponse::StatusCode::InternalServerError);
                      });
 
     // We use a regex ".*" to capture everything after "/download/"
     httpServer.route(QStringLiteral("/download/.*"), QHttpServerRequest::Method::Get,
                      [this](const QHttpServerRequest &req) {
-                         // Directly call the manager (if it exists)
+                         if (!isAuthorizedRequest(req)) {
+                             return QHttpServerResponse(QHttpServerResponse::StatusCode::Unauthorized);
+                         }
                          if (fileShareManager) {
                              return fileShareManager->handleFileDownloadRequest(req);
                          }
-                         // Fallback if manager isn't set
                          return QHttpServerResponse(QHttpServerResponse::StatusCode::InternalServerError);
                      });
 
@@ -87,10 +99,50 @@ void LocalShareServer::setClipboardSyncManager(ClipboardSyncManager* manager) {
     clipboardSyncManager = manager;
 }
 
+QString LocalShareServer::getPairingPin() const {
+    return m_pairingPin;
+}
+
+QString LocalShareServer::extractToken(const QHttpServerRequest &request) const
+{
+    QUrlQuery query(request.url().query());
+    QString queryToken = query.queryItemValue(QStringLiteral("token"));
+    if (!queryToken.isEmpty()) {
+        return queryToken;
+    }
+
+    QByteArray headerToken = request.value(QByteArrayLiteral("X-Companion-Token"));
+    if (!headerToken.isEmpty()) {
+        return QString::fromUtf8(headerToken).trimmed();
+    }
+
+    QByteArray cookieHeader = request.value(QByteArrayLiteral("Cookie"));
+    if (!cookieHeader.isEmpty()) {
+        const QList<QByteArray> cookies = cookieHeader.split(';');
+        for (const QByteArray &cookie : cookies) {
+            QByteArray trimmed = cookie.trimmed();
+            if (trimmed.startsWith("companion_token=")) {
+                return QString::fromUtf8(trimmed.mid(16)).trimmed();
+            }
+        }
+    }
+
+    return QString();
+}
+
+bool LocalShareServer::isAuthorizedRequest(const QHttpServerRequest &request) const
+{
+    if (m_pairingPin.isEmpty()) {
+        return false;
+    }
+    return extractToken(request) == m_pairingPin;
+}
+
 void LocalShareServer::startServer()
 {
     m_httpPort = 8080;
     m_wsPort = 8081;
+    m_pairingPin = QString::number(QRandomGenerator::global()->bounded(100000, 1000000));
     
     bool wsStarted = false;
     bool httpListened = false;
@@ -139,6 +191,7 @@ void LocalShareServer::stopServer()
     webSocketServer->close();
     qDeleteAll(clients);
     clients.clear();
+    m_pairingPin.clear();
     emit serverStatusChanged(false, "");
     qDebug() << "LocalShareServer stopped.";
 }
@@ -212,8 +265,13 @@ QStringList LocalShareServer::getLocalIpAddresses()
 
 QHttpServerResponse LocalShareServer::handleMainPage(const QHttpServerRequest &request)
 {
-    Q_UNUSED(request);
-    return QHttpServerResponse("text/html", getEmbeddedWebpage().toUtf8());
+    if (!isAuthorizedRequest(request)) {
+        return QHttpServerResponse("text/html", getPinPromptPage().toUtf8());
+    }
+    QString token = extractToken(request);
+    QHttpServerResponse response("text/html", getEmbeddedWebpage(token).toUtf8());
+    response.setHeader("Set-Cookie", QString("companion_token=%1; Path=/; SameSite=Lax").arg(m_pairingPin).toUtf8());
+    return response;
 }
 
 void LocalShareServer::onNewWebSocketConnection()
@@ -221,11 +279,17 @@ void LocalShareServer::onNewWebSocketConnection()
     QWebSocket *client = webSocketServer->nextPendingConnection();
     if (!client) return;
 
+    QUrlQuery query(client->requestUrl().query());
+    QString token = query.queryItemValue(QStringLiteral("token"));
+    if (m_pairingPin.isEmpty() || token != m_pairingPin) {
+        qWarning() << "Rejected unauthorized WebSocket client:" << client->peerAddress().toString();
+        client->close(QWebSocketProtocol::CloseCodePolicyViolated, QStringLiteral("Unauthorized"));
+        client->deleteLater();
+        return;
+    }
+
     qDebug() << "WebSocket client connected:" << client->peerAddress().toString();
     clients.append(client);
-
-    // We don't send anything on connect. We let the
-    // ClipboardSyncManager decide what to send.
 
     connect(client, &QWebSocket::disconnected, this, &LocalShareServer::onWebSocketDisconnected);
 }
@@ -244,16 +308,56 @@ void LocalShareServer::onWebSocketDisconnected()
 // --- EMBEDDED WEBPAGE (This is the same as before) ---
 // =================================================================================
 
-QString LocalShareServer::getEmbeddedWebpage() const
+QString LocalShareServer::getPinPromptPage() const
 {
-    QString wsPort = QString::number(m_wsPort);
     return R"(
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ShowerToys File Share</title>
+    <title>windows-companion — Pairing</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f7f6; color: #333; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 1em; }
+        .card { background: #fff; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); padding: 2em; max-width: 360px; width: 100%; text-align: center; }
+        h2 { margin-top: 0; }
+        input { width: 100%; padding: 12px; font-size: 1.25em; text-align: center; letter-spacing: 0.25em; border: 1px solid #d0d7de; border-radius: 8px; box-sizing: border-box; margin: 1em 0; }
+        button { width: 100%; padding: 12px; background: #0078d4; color: #fff; border: none; border-radius: 8px; font-size: 1em; font-weight: 600; cursor: pointer; }
+        button:hover { background: #005a9e; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>windows-companion</h2>
+        <p style="color:#666; font-size:0.95em;">Enter the 6-digit Pairing PIN shown on your PC to connect.</p>
+        <form onsubmit="pair(event)">
+            <input id="pinInput" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="000000" required autofocus>
+            <button type="submit">Connect</button>
+        </form>
+    </div>
+    <script>
+        function pair(e) {
+            e.preventDefault();
+            const pin = document.getElementById('pinInput').value.trim();
+            if (!pin) return;
+            document.cookie = 'companion_token=' + encodeURIComponent(pin) + '; path=/; SameSite=Lax';
+            window.location.href = '/?token=' + encodeURIComponent(pin);
+        }
+    </script>
+</body>
+</html>
+    )";
+}
+
+QString LocalShareServer::getEmbeddedWebpage(const QString &token) const
+{
+    QString html = R"(
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>windows-companion File Share</title>
     <style>
         :root {
             --bg-color: #f4f7f6;
@@ -363,7 +467,7 @@ QString LocalShareServer::getEmbeddedWebpage() const
 
         <div class="card">
             <h2>Download from PC</h2>
-            <p style="font-size:0.9em; color:#666;">Files from your PC's "Downloads" folder will appear here.</p>
+            <p style="font-size:0.9em; color:#666;">Files from your PC's shared folder will appear here.</p>
             <ul id="downloadList">
                 <li>(Downloads will appear here...)</li>
             </ul>
@@ -371,6 +475,7 @@ QString LocalShareServer::getEmbeddedWebpage() const
     </div>
 
     <script>
+        const COMPANION_TOKEN = "__COMPANION_TOKEN__";
         const fileInput = document.getElementById('fileInput');
         const uploadButton = document.getElementById('uploadButton');
         const uploadStatus = document.getElementById('uploadStatus');
@@ -438,6 +543,7 @@ QString LocalShareServer::getEmbeddedWebpage() const
                     // Send raw bytes!
                     const response = await fetch('/upload?filename=' + encodeURIComponent(file.name), {
                         method: 'POST',
+                        headers: { 'X-Companion-Token': COMPANION_TOKEN },
                         body: file
                     });
                     if (!response.ok) {
@@ -460,17 +566,24 @@ QString LocalShareServer::getEmbeddedWebpage() const
         // --- Download Logic (Placeholder) ---
         const downloadList = document.getElementById('downloadList');
         function loadDownloadableFiles() {
-            fetch('/files')
+            fetch('/files', { headers: { 'X-Companion-Token': COMPANION_TOKEN } })
                 .then(res => res.json())
                 .then(files => {
                     downloadList.innerHTML = ''; // Clear placeholder
                     if (!Array.isArray(files) || files.length === 0) {
-                         downloadList.innerHTML = '<li>No files found in Downloads folder.</li>';
+                         downloadList.innerHTML = '<li>No files found in shared folder.</li>';
                          return;
                     }
                     files.forEach(filename => {
                         const li = document.createElement('li');
-                        li.innerHTML = `<span>${filename}</span> <a href="/download/${filename}" download>Download</a>`;
+                        const nameSpan = document.createElement('span');
+                        nameSpan.textContent = filename;
+                        const link = document.createElement('a');
+                        link.href = '/download/' + encodeURIComponent(filename) + '?token=' + encodeURIComponent(COMPANION_TOKEN);
+                        link.setAttribute('download', filename);
+                        link.textContent = 'Download';
+                        li.appendChild(nameSpan);
+                        li.appendChild(link);
                         downloadList.appendChild(li);
                     });
                 })
@@ -497,6 +610,7 @@ QString LocalShareServer::getEmbeddedWebpage() const
             try {
                 const res = await fetch('/clipboard_push', {
                     method: 'POST',
+                    headers: { 'X-Companion-Token': COMPANION_TOKEN },
                     body: text
                 });
                 if (res.ok) {
@@ -517,6 +631,8 @@ QString LocalShareServer::getEmbeddedWebpage() const
 </body>
 </html>
     )";
+    html.replace(QStringLiteral("__COMPANION_TOKEN__"), token);
+    return html;
 }
 
 

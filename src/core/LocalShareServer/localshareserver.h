@@ -23,6 +23,7 @@ public:
     static QStringList getLocalIpAddresses();
     void setFileShareManager(FileShareManager* manager);
     void setClipboardSyncManager(ClipboardSyncManager* manager);
+    QString getPairingPin() const;
 
 public slots:
     void startServer();
@@ -45,7 +46,10 @@ private slots:
 
 private:
     QHttpServerResponse handleMainPage(const QHttpServerRequest &request);
-    QString getEmbeddedWebpage() const;
+    QString getEmbeddedWebpage(const QString &token) const;
+    QString getPinPromptPage() const;
+    QString extractToken(const QHttpServerRequest &request) const;
+    bool isAuthorizedRequest(const QHttpServerRequest &request) const;
 
     QHttpServer httpServer;
     QWebSocketServer* webSocketServer;
@@ -55,6 +59,7 @@ private:
 
     quint16 m_httpPort = 8080;
     quint16 m_wsPort = 8081;
+    QString m_pairingPin;
 
     QList<QWebSocket*> clients;
 };
