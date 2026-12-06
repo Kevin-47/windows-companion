@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QHttpServer>
 #include <QList>
+#include <QMap>
 #include <QHttpServerResponder>
 
 class QWebSocketServer;
@@ -12,6 +13,13 @@ class QTcpServer;
 class FileShareManager;
 struct QHttpServerRequest;
 class ClipboardSyncManager;
+
+struct ConnectedDeviceInfo {
+    QString id;
+    QString peerAddress;
+    QString deviceName;
+    QString connectedAt;
+};
 
 class LocalShareServer : public QObject
 {
@@ -24,6 +32,8 @@ public:
     void setFileShareManager(FileShareManager* manager);
     void setClipboardSyncManager(ClipboardSyncManager* manager);
     QString getPairingPin() const;
+    QList<ConnectedDeviceInfo> getConnectedDevices() const;
+    void disconnectDevice(const QString &deviceId);
 
 public slots:
     void startServer();
@@ -38,6 +48,9 @@ public slots:
 
 signals:
     void serverStatusChanged(bool running, const QString &serverUrl);
+    void connectedDevicesChanged();
+    void mobileNotificationReceived(const QString &title, const QString &body, const QString &appName);
+    void mediaControlRequested(const QString &action);
 
 private slots:
     // --- WebSocket Logic ---
@@ -62,6 +75,7 @@ private:
     QString m_pairingPin;
 
     QList<QWebSocket*> clients;
+    QMap<QWebSocket*, ConnectedDeviceInfo> m_deviceInfo;
 };
 
 #endif // LOCALSHARESERVER_H

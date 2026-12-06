@@ -9,6 +9,8 @@
 #include <QTcpServer>
 #include <QRandomGenerator>
 #include <QUrlQuery>
+#include <QUuid>
+#include <QDateTime>
 #include <FileShare/filesharemanager.h>
 #include <ClipboardSync/clipboardsyncmanager.h>
 
@@ -80,6 +82,46 @@ LocalShareServer::LocalShareServer(QObject *parent)
                          return QHttpServerResponse(QHttpServerResponse::StatusCode::InternalServerError);
                      });
 
+    // Route "/notify" - Mobile notification mirroring bridge
+    httpServer.route("/notify", QHttpServerRequest::Method::Post, [this](const QHttpServerRequest &req) {
+        if (!isAuthorizedRequest(req)) {
+            return QHttpServerResponse(QHttpServerResponse::StatusCode::Unauthorized);
+        }
+        QJsonDocument doc = QJsonDocument::fromJson(req.body());
+        if (doc.isObject()) {
+            QJsonObject obj = doc.object();
+            emit mobileNotificationReceived(
+                obj.value(QStringLiteral("title")).toString(QStringLiteral("Mobile Notification")),
+                obj.value(QStringLiteral("body")).toString(),
+                obj.value(QStringLiteral("app")).toString()
+            );
+        } else {
+            emit mobileNotificationReceived(QStringLiteral("Mobile Notification"), QString::fromUtf8(req.body()), QString());
+        }
+        return QHttpServerResponse(QHttpServerResponse::StatusCode::Ok);
+    });
+
+    // Route "/media" - Remote media & volume control bridge
+    httpServer.route("/media", QHttpServerRequest::Method::Post, [this](const QHttpServerRequest &req) {
+        if (!isAuthorizedRequest(req)) {
+            return QHttpServerResponse(QHttpServerResponse::StatusCode::Unauthorized);
+        }
+        QString action;
+        QJsonDocument doc = QJsonDocument::fromJson(req.body());
+        if (doc.isObject()) {
+            action = doc.object().value(QStringLiteral("action")).toString();
+        }
+        if (action.isEmpty()) {
+            QUrlQuery query(req.url().query());
+            action = query.queryItemValue(QStringLiteral("action"));
+        }
+        if (action.isEmpty()) {
+            return QHttpServerResponse(QHttpServerResponse::StatusCode::BadRequest);
+        }
+        emit mediaControlRequested(action);
+        return QHttpServerResponse(QHttpServerResponse::StatusCode::Ok);
+    });
+
 
     connect(webSocketServer, &QWebSocketServer::newConnection, this, &LocalShareServer::onNewWebSocketConnection);
 
@@ -101,6 +143,24 @@ void LocalShareServer::setClipboardSyncManager(ClipboardSyncManager* manager) {
 
 QString LocalShareServer::getPairingPin() const {
     return m_pairingPin;
+}
+
+QList<ConnectedDeviceInfo> LocalShareServer::getConnectedDevices() const
+{
+    return m_deviceInfo.values();
+}
+
+void LocalShareServer::disconnectDevice(const QString &deviceId)
+{
+    for (auto it = m_deviceInfo.begin(); it != m_deviceInfo.end(); ++it) {
+        if (it.value().id == deviceId) {
+            QWebSocket *client = it.key();
+            if (client) {
+                client->close(QWebSocketProtocol::CloseCodeNormal, QStringLiteral("Disconnected by host"));
+            }
+            break;
+        }
+    }
 }
 
 QString LocalShareServer::extractToken(const QHttpServerRequest &request) const
@@ -191,7 +251,9 @@ void LocalShareServer::stopServer()
     webSocketServer->close();
     qDeleteAll(clients);
     clients.clear();
+    m_deviceInfo.clear();
     m_pairingPin.clear();
+    emit connectedDevicesChanged();
     emit serverStatusChanged(false, "");
     qDebug() << "LocalShareServer stopped.";
 }
@@ -291,6 +353,18 @@ void LocalShareServer::onNewWebSocketConnection()
     qDebug() << "WebSocket client connected:" << client->peerAddress().toString();
     clients.append(client);
 
+    ConnectedDeviceInfo info;
+    info.id = QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
+    info.peerAddress = client->peerAddress().toString();
+    if (info.peerAddress.startsWith(QStringLiteral("::ffff:"))) {
+        info.peerAddress = info.peerAddress.mid(7);
+    }
+    QString requestedName = query.queryItemValue(QStringLiteral("name"));
+    info.deviceName = requestedName.isEmpty() ? QStringLiteral("Companion Device") : requestedName;
+    info.connectedAt = QDateTime::currentDateTime().toString(QStringLiteral("hh:mm:ss"));
+    m_deviceInfo.insert(client, info);
+    emit connectedDevicesChanged();
+
     connect(client, &QWebSocket::disconnected, this, &LocalShareServer::onWebSocketDisconnected);
 }
 
@@ -300,6 +374,8 @@ void LocalShareServer::onWebSocketDisconnected()
     if (client) {
         qDebug() << "WebSocket client disconnected";
         clients.removeAll(client);
+        m_deviceInfo.remove(client);
+        emit connectedDevicesChanged();
         client->deleteLater();
     }
 }
@@ -453,6 +529,20 @@ QString LocalShareServer::getEmbeddedWebpage(const QString &token) const
             <textarea id="clipboardInput" placeholder="Type or paste text here..."></textarea>
             <button class="button" id="pushClipboardButton" style="background: #34c759;">Push to PC</button>
             <div id="clipboardStatus" style="margin-top: 1em; text-align: center; font-size: 0.9em;"></div>
+        </div>
+
+        <div class="card">
+            <h2>Media Remote</h2>
+            <p style="font-size:0.9em; color:#666;">Control PC media playback and volume.</p>
+            <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px;">
+                <button class="button" onclick="sendMedia('prev')">⏮ Prev</button>
+                <button class="button" onclick="sendMedia('play_pause')">⏯ Play/Pause</button>
+                <button class="button" onclick="sendMedia('next')">⏭ Next</button>
+                <button class="button" style="background:#555;" onclick="sendMedia('vol_down')">🔉 Vol -</button>
+                <button class="button" style="background:#555;" onclick="sendMedia('mute')">🔇 Mute</button>
+                <button class="button" style="background:#555;" onclick="sendMedia('vol_up')">🔊 Vol +</button>
+            </div>
+            <div id="mediaStatus" style="margin-top:0.8em; text-align:center; font-size:0.85em;"></div>
         </div>
 
         <div class="card">
@@ -626,6 +716,25 @@ QString LocalShareServer::getEmbeddedWebpage(const QString &token) const
             }
             pushClipboardButton.innerText = "Push to PC";
         };
+
+        async function sendMedia(action) {
+            const mediaStatus = document.getElementById('mediaStatus');
+            try {
+                const res = await fetch('/media', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Companion-Token': COMPANION_TOKEN
+                    },
+                    body: JSON.stringify({ action })
+                });
+                mediaStatus.textContent = res.ok ? `Sent: ${action}` : 'Unauthorized or failed';
+                mediaStatus.style.color = res.ok ? 'green' : 'red';
+            } catch (err) {
+                mediaStatus.textContent = 'Connection error';
+                mediaStatus.style.color = 'red';
+            }
+        }
 
     </script>
 </body>
