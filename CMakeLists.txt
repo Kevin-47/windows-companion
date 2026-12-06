@@ -65,6 +65,7 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
         src/modules/MacroManager/aigeneratordialog.cpp
         src/modules/MacroManager/aigeneratordialog.ui
         src/core/Utils/appdiscoverymanager.h src/core/Utils/appdiscoverymanager.cpp
+        src/core/Utils/securestorage.h src/core/Utils/securestorage.cpp
         src/modules/MacroManager/macromanagerwidget.h src/modules/MacroManager/macromanagerwidget.cpp src/modules/MacroManager/macromanagerwidget.ui
         src/modules/MacroManager/addactiondialog.h src/modules/MacroManager/addactiondialog.cpp src/modules/MacroManager/addactiondialog.ui
         src/core/Actions/openurlaction.h src/core/Actions/openurlaction.cpp
@@ -125,6 +126,10 @@ target_link_libraries(windows-companion PRIVATE
     Qt${QT_VERSION_MAJOR}::WebSockets
     Qt${QT_VERSION_MAJOR}::Svg
 )
+
+if(WIN32)
+    target_link_libraries(windows-companion PRIVATE crypt32)
+endif()
 
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.
 # If you are developing for iOS or macOS you should consider setting an

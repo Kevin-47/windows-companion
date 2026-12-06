@@ -1,3 +1,4 @@
+// Author: kevingeorge
 #include "appcontroller.h"
 #include <QIcon>
 #include <QMenu>

@@ -3,7 +3,7 @@
 
 #define MyAppName "windows-companion"
 #define MyAppVersion "1.1.0"
-#define MyAppPublisher "DoonMad"
+#define MyAppPublisher "kevingeorge"
 #define MyAppURL "https://github.com/DoonMad/windows-companion"
 #define MyAppExeName "windows-companion.exe"
 #define MyAppAssocName MyAppName + "-1.1.0-setup"

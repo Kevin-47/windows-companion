@@ -1,3 +1,4 @@
+// Author: kevingeorge
 #include "mainwindow.h"
 #include "src/core/Actions/actionregistry.h"
 

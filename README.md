@@ -36,17 +36,19 @@
 
 ### 🌐 Local File Share
 - **Built-in LAN Server:** Spin up an embedded `QHttpServer` + `QWebSocketServer` over Wi-Fi with automatic physical-adapter IP detection (filtering out virtual adapters like Hyper-V, WSL, and VirtualBox).
-- **QR Code Pairing:** Scan a generated QR code (`qrcodegen`) from any phone browser to connect instantly.
-- **Browser Upload & Download:** Send files to your PC's `Downloads` folder or download files from PC to mobile.
+- **6-Digit Pairing PIN & Token Auth:** Every server session generates a random 6-digit PIN (`/?token=...` or `X-Companion-Token` header) to protect `/files`, `/upload`, `/download`, `/clipboard`, and WebSocket connections on shared Wi-Fi.
+- **QR Code Auto-Pairing:** Scan the generated QR code (`qrcodegen`) from any phone browser to connect and authenticate automatically.
+- **Custom Shared Folder & Atomic Uploads:** Choose any local folder to share (persisted in settings, defaulting to `Downloads`) with safe filename sanitization and atomic `QSaveFile` writes.
 
 ### 📋 Clipboard Sync (PC ↔ Device)
-- **Real-Time PC → Mobile Push:** Copies made on Windows are automatically broadcast over WebSockets to connected `android-companion` clients.
+- **Real-Time PC → Mobile Push:** Copies made on Windows are automatically broadcast over authenticated WebSockets to connected `android-companion` clients.
 - **Mobile → PC Push:** Send text from your phone to your PC clipboard via `/clipboard_push` or the companion app.
 
 ### ⚙️ System & Customization
 - Single-instance enforcement (`QSharedMemory` + Win32 window focus)
 - System tray background mode
 - Windows startup registry toggle
+- **DPAPI-Encrypted API Key Storage:** Gemini API keys are encrypted at rest on Windows using `CryptProtectData` (`SecureStorage`).
 - Light / Dark theme support
 
 ---
@@ -142,11 +144,11 @@ cmake --build build
 
 ## 🗺 Roadmap & Future Enhancements
 
-### Phase 1 — Security, Reliability & Polish *(Next Up)*
-- [ ] **LAN Pairing PIN / Session Token:** 4–6 digit PIN or QR-embedded token so unauthorized devices on public Wi-Fi cannot access `/files` or `/clipboard_push`.
-- [ ] **Streaming File Transfers:** Stream large uploads/downloads in chunks instead of buffering files in memory, plus configurable shared folder selection.
-- [ ] **Encrypted API Key Storage:** Protect the Gemini API key with Windows DPAPI (`CryptProtectData`) instead of plain `QSettings`.
-- [ ] **Unified Action Serialization:** Align `ActionRegistry` keys with `macros.json` to eliminate duplicate serialization logic.
+### Phase 1 — Security, Reliability & Polish *(Completed)*
+- [x] **LAN Pairing PIN / Session Token:** 6-digit PIN + QR-embedded token (`?token=` / `X-Companion-Token` / cookie) protecting HTTP endpoints and WebSocket connections.
+- [x] **Custom Share Folder & Atomic Transfers:** Configurable shared directory via `FileShareWidget` with sanitized filenames and atomic `QSaveFile` writes.
+- [x] **Encrypted API Key Storage:** Windows DPAPI (`CryptProtectData` / `CryptUnprotectData`) protection for the Gemini API key via `SecureStorage`.
+- [x] **Unified Action Serialization:** `ActionRegistry` aliases so `MacroManager::loadMacros()` shares a single factory path with `AIManager`.
 
 ### Phase 2 — Rich Clipboard & Cross-Device Sync
 - [ ] **Persistent Clipboard History:** Local SQLite database storing text & image clips with instant search, pinned snippets, and click-to-recopy.
@@ -169,3 +171,8 @@ cmake --build build
 
 ## ⚠️ Known Issues (v1.1.0)
 - Phone → PC automatic background clipboard sync is restricted on modern Android/iOS versions; use **android-companion** or the web UI's **Push to PC** box.
+
+---
+
+## 👤 Author
+- **kevingeorge** — Creator & Maintainer of `windows-companion`
