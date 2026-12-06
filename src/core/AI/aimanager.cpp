@@ -85,16 +85,64 @@ bool AIManager::generateMacro(const QString &prompt)
     payload["generationConfig"] = generationConfig;
 
     QJsonDocument doc(payload);
-    networkManager->post(request, doc.toJson());
+    QNetworkReply *reply = networkManager->post(request, doc.toJson());
+    reply->setProperty("requestType", QStringLiteral("macro"));
+
+    return true;
+}
+
+bool AIManager::transformText(const QString &text, const QString &instruction)
+{
+    QString apiKey = SecureStorage::loadSecret("geminiApiKey");
+    if (apiKey.isEmpty() || text.trimmed().isEmpty()) {
+        return false;
+    }
+
+    QUrl url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + apiKey);
+    QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+
+    QJsonObject payload;
+    QJsonObject sysInstructionObj;
+    QJsonArray sysParts;
+    QJsonObject sysPart;
+    sysPart["text"] = QStringLiteral(
+        "You are a concise clipboard text assistant inside windows-companion. "
+        "Follow the user's transformation instruction strictly and return ONLY the transformed text without extra commentary."
+    );
+    sysParts.append(sysPart);
+    sysInstructionObj["parts"] = sysParts;
+    payload["system_instruction"] = sysInstructionObj;
+
+    QJsonArray contents;
+    QJsonObject contentItem;
+    QJsonObject parts;
+    parts["text"] = QStringLiteral("Instruction: %1\n\nInput Text:\n%2").arg(instruction, text);
+    QJsonArray partsArray;
+    partsArray.append(parts);
+    contentItem["parts"] = partsArray;
+    contents.append(contentItem);
+    payload["contents"] = contents;
+
+    QJsonDocument doc(payload);
+    QNetworkReply *reply = networkManager->post(request, doc.toJson());
+    reply->setProperty("requestType", QStringLiteral("text"));
 
     return true;
 }
 
 void AIManager::onReplyFinished(QNetworkReply *reply)
 {
+    const QString requestType = reply->property("requestType").toString();
+
     if (reply->error() != QNetworkReply::NoError) {
         QByteArray errorBody = reply->readAll();
-        emit generationFailed("Network error: " + reply->errorString() + "\nServer Reply: " + QString::fromUtf8(errorBody));
+        QString errMsg = "Network error: " + reply->errorString() + "\nServer Reply: " + QString::fromUtf8(errorBody);
+        if (requestType == QLatin1String("text")) {
+            emit textTransformFailed(errMsg);
+        } else {
+            emit generationFailed(errMsg);
+        }
         reply->deleteLater();
         return;
     }
@@ -105,7 +153,11 @@ void AIManager::onReplyFinished(QNetworkReply *reply)
     QJsonObject root = jsonDoc.object();
     QJsonArray candidates = root["candidates"].toArray();
     if (candidates.isEmpty()) {
-        emit generationFailed("Empty response from AI.");
+        if (requestType == QLatin1String("text")) {
+            emit textTransformFailed("Empty response from AI.");
+        } else {
+            emit generationFailed("Empty response from AI.");
+        }
         reply->deleteLater();
         return;
     }
@@ -114,13 +166,22 @@ void AIManager::onReplyFinished(QNetworkReply *reply)
     QJsonObject content = firstCandidate["content"].toObject();
     QJsonArray parts = content["parts"].toArray();
     if (parts.isEmpty()) {
-        emit generationFailed("No text parts in AI response.");
+        if (requestType == QLatin1String("text")) {
+            emit textTransformFailed("No text parts in AI response.");
+        } else {
+            emit generationFailed("No text parts in AI response.");
+        }
         reply->deleteLater();
         return;
     }
 
-    QString textResult = parts[0].toObject()["text"].toString();
-    textResult = textResult.trimmed();
+    QString textResult = parts[0].toObject()["text"].toString().trimmed();
+
+    if (requestType == QLatin1String("text")) {
+        emit textTransformed(textResult);
+        reply->deleteLater();
+        return;
+    }
     
     if (textResult.startsWith("```json")) {
         textResult.remove(0, 7);
