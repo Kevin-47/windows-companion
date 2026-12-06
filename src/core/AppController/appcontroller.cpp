@@ -8,6 +8,11 @@
 #include <QClipboard>
 #include <QMimeData>
 #include <QSettings>
+#include <QImage>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 AppController::AppController(QMainWindow *window, QObject *parent)
     : QObject(parent), mainWindow(window)
@@ -35,6 +40,8 @@ AppController::AppController(QMainWindow *window, QObject *parent)
     macroManager->loadMacros();
 
     connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &AppController::onSystemClipboardChanged);
+    connect(shareServer, &LocalShareServer::mobileNotificationReceived, this, &AppController::onMobileNotificationReceived);
+    connect(shareServer, &LocalShareServer::mediaControlRequested, this, &AppController::onMediaControlRequested);
     
     // Listen for clipboard updates from the phone
     connect(clipboardSyncManager, &ClipboardSyncManager::pcClipboardUpdateRequested, this, [this](const QString &text){
@@ -94,7 +101,54 @@ void AppController::onSystemClipboardChanged()
         qDebug() << "AppController: Clipboard changed (text, SYNCING):" << text.left(50) << "...";
         clipboardSyncManager->updateClipboardText(text);
         shareServer->pushTextToClients(text);
+    } else if (mimeData->hasImage()) {
+        QImage img = clipboard->image();
+        if (!img.isNull()) {
+            qDebug() << "AppController: Clipboard changed (image):" << img.size();
+            clipboardSyncManager->updateClipboardImage(img);
+        }
     }
+}
+
+void AppController::onMobileNotificationReceived(const QString &title, const QString &body, const QString &appName)
+{
+    if (!trayIcon) {
+        return;
+    }
+    const QString displayTitle = appName.isEmpty() ? title : QStringLiteral("[%1] %2").arg(appName, title);
+    trayIcon->showMessage(displayTitle, body, QSystemTrayIcon::Information, 5000);
+}
+
+void AppController::onMediaControlRequested(const QString &action)
+{
+#ifdef Q_OS_WIN
+    WORD vk = 0;
+    if (action == QLatin1String("play_pause")) {
+        vk = VK_MEDIA_PLAY_PAUSE;
+    } else if (action == QLatin1String("next")) {
+        vk = VK_MEDIA_NEXT_TRACK;
+    } else if (action == QLatin1String("prev")) {
+        vk = VK_MEDIA_PREV_TRACK;
+    } else if (action == QLatin1String("vol_up")) {
+        vk = VK_VOLUME_UP;
+    } else if (action == QLatin1String("vol_down")) {
+        vk = VK_VOLUME_DOWN;
+    } else if (action == QLatin1String("mute")) {
+        vk = VK_VOLUME_MUTE;
+    }
+
+    if (vk != 0) {
+        INPUT inputs[2] = {};
+        inputs[0].type = INPUT_KEYBOARD;
+        inputs[0].ki.wVk = vk;
+        inputs[1].type = INPUT_KEYBOARD;
+        inputs[1].ki.wVk = vk;
+        inputs[1].ki.dwFlags = KEYEVENTF_KEYUP;
+        SendInput(2, inputs, sizeof(INPUT));
+    }
+#else
+    Q_UNUSED(action);
+#endif
 }
 
 void AppController::setupTray(){

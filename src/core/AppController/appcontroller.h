@@ -43,6 +43,8 @@ private:
 
 private slots:
     void onSystemClipboardChanged();
+    void onMobileNotificationReceived(const QString &title, const QString &body, const QString &appName);
+    void onMediaControlRequested(const QString &action);
 
 signals:
 };
