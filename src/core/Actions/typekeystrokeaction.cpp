@@ -1,4 +1,5 @@
 #include "typekeystrokeaction.h"
+#include "macrovariables.h"
 #include <QDebug>
 
 TypeKeystrokeAction::TypeKeystrokeAction(const QString& text) : text(text) {}
@@ -8,11 +9,12 @@ TypeKeystrokeAction::TypeKeystrokeAction(const QString& text) : text(text) {}
 #endif
 
 void TypeKeystrokeAction::execute() {
-    qDebug() << "SIMULATE KEYSTROKE:" << text;
+    const QString expandedText = MacroVariables::expand(text);
+    qDebug() << "SIMULATE KEYSTROKE:" << expandedText;
 
 #ifdef Q_OS_WIN
-    for (int i = 0; i < text.length(); ++i) {
-        ushort unicodeChar = text.at(i).unicode();
+    for (int i = 0; i < expandedText.length(); ++i) {
+        ushort unicodeChar = expandedText.at(i).unicode();
 
         INPUT inputs[2] = {};
 

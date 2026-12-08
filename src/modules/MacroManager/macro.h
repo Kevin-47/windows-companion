@@ -6,6 +6,7 @@
 #include <QSharedPointer>
 #include "action.h"
 #include <QJsonObject>
+#include <functional>
 
 class Macro : public QObject
 {
@@ -26,7 +27,8 @@ signals:
     void failed(QString reason);
 
 private:
-    void executeNextAction(int index);
+    void executeActionList(const QList<QSharedPointer<Action>> &list, int index, std::function<void()> onDone);
+    void executeLoopIterations(const QList<QSharedPointer<Action>> &list, int remaining, std::function<void()> onDone);
     bool m_isExecuting = false;
 };
 

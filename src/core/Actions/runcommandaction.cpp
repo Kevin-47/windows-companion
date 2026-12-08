@@ -1,4 +1,5 @@
 #include "runcommandaction.h"
+#include "macrovariables.h"
 #include <QProcess>
 
 RunCommandAction::RunCommandAction(const QString& command) : command(command) {}
@@ -9,7 +10,8 @@ void RunCommandAction::execute()
         return;
     }
 
-    qDebug() << "Attempting to execute command in new console:" << command;
+    const QString expandedCommand = MacroVariables::expand(command);
+    qDebug() << "Attempting to execute command in new console:" << expandedCommand;
 
     // Use cmd.exe to launch a new console window
     // /c : execute string and terminate
@@ -19,7 +21,7 @@ void RunCommandAction::execute()
     
     QString program = "cmd.exe";
     QStringList arguments;
-    arguments << "/c" << "start" << "cmd.exe" << "/k" << command;
+    arguments << "/c" << "start" << "cmd.exe" << "/k" << expandedCommand;
 
     bool success = QProcess::startDetached(program, arguments);
 

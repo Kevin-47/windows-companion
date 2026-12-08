@@ -9,8 +9,14 @@
 #include "Actions/delayaction.h"
 #include <QFileDialog>
 #include <QVBoxLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QSpinBox>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QCheckBox>
+#include <QListWidget>
+#include <QPushButton>
 #include <QCompleter>
 #include <QFileIconProvider>
 #include "../../core/Utils/appdiscoverymanager.h"
@@ -27,10 +33,14 @@ AddActionDialog::AddActionDialog(QWidget *parent)
                                    "Open Folder in VS Code",
                                    "Open Folder",
                                    "Run Command",
-                                   "Delay"
+                                   "Delay",
+                                   "If App Running",
+                                   "Loop",
+                                   "Clipboard Variable",
+                                   "Run Script"
     });
 
-    // Create Delay Action UI programmatically
+    // Create Delay Action UI programmatically (index 6)
     QWidget* delayWidget = new QWidget(this);
     QVBoxLayout* delayLayout = new QVBoxLayout(delayWidget);
     QLabel* delayLabel = new QLabel("Delay Duration (milliseconds):", delayWidget);
@@ -42,6 +52,8 @@ AddActionDialog::AddActionDialog(QWidget *parent)
     delayLayout->addWidget(delaySpinBox);
     delayLayout->addStretch();
     ui->stackedWidget->addWidget(delayWidget);
+
+    setupPhase3ActionPages();
 
     connect(ui->actionTypeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), ui->stackedWidget, &QStackedWidget::setCurrentIndex);
     ui->stackedWidget->setCurrentIndex(0);
@@ -139,6 +151,35 @@ QSharedPointer<Action> AddActionDialog::getAction() const
             if (delayAct && spinBox) {
                 delayAct->setDelayMs(spinBox->value());
             } else { return nullptr; }
+        } else if (actionType == "If App Running") {
+            auto ifAct = qSharedPointerDynamicCast<IfAppRunningAction>(editingAction);
+            const QString proc = m_ifProcessEdit ? m_ifProcessEdit->text().trimmed() : QString();
+            if (ifAct && !proc.isEmpty()) {
+                ifAct->setProcessName(proc);
+                ifAct->setThenActions(m_ifThenActions);
+                ifAct->setElseActions(m_ifElseActions);
+            } else { return nullptr; }
+        } else if (actionType == "Loop") {
+            auto loopAct = qSharedPointerDynamicCast<LoopAction>(editingAction);
+            if (loopAct && m_loopCountSpin) {
+                loopAct->setCount(m_loopCountSpin->value());
+                loopAct->setActions(m_loopActions);
+            } else { return nullptr; }
+        } else if (actionType == "Clipboard Variable") {
+            auto clipAct = qSharedPointerDynamicCast<ClipboardVariableAction>(editingAction);
+            if (clipAct && m_clipModeCombo && m_clipValueEdit) {
+                clipAct->setMode(m_clipModeCombo->currentData().toString());
+                clipAct->setValue(m_clipValueEdit->text());
+            } else { return nullptr; }
+        } else if (actionType == "Run Script") {
+            auto scriptAct = qSharedPointerDynamicCast<RunScriptAction>(editingAction);
+            const QString code = m_scriptEdit ? m_scriptEdit->toPlainText() : QString();
+            if (scriptAct && !code.trimmed().isEmpty()) {
+                scriptAct->setLanguage(m_scriptLangCombo->currentData().toString());
+                scriptAct->setScript(code);
+                scriptAct->setRunSilently(m_scriptSilentCheck->isChecked());
+                scriptAct->setCopyOutputToClipboard(m_scriptCopyOutCheck->isChecked());
+            } else { return nullptr; }
         } else {
             qWarning() << "getAction (Edit Mode): Unknown action type!";
             return nullptr; // Unknown type during edit
@@ -186,6 +227,26 @@ QSharedPointer<Action> AddActionDialog::getAction() const
                 return QSharedPointer<DelayAction>::create(spinBox->value());
             }
             return nullptr;
+        } else if (actionType == "If App Running") {
+            const QString proc = m_ifProcessEdit ? m_ifProcessEdit->text().trimmed() : QString();
+            if (proc.isEmpty()) return nullptr;
+            return QSharedPointer<IfAppRunningAction>::create(proc, m_ifThenActions, m_ifElseActions);
+        } else if (actionType == "Loop") {
+            if (!m_loopCountSpin) return nullptr;
+            return QSharedPointer<LoopAction>::create(m_loopCountSpin->value(), m_loopActions);
+        } else if (actionType == "Clipboard Variable") {
+            if (!m_clipModeCombo || !m_clipValueEdit) return nullptr;
+            return QSharedPointer<ClipboardVariableAction>::create(
+                m_clipModeCombo->currentData().toString(),
+                m_clipValueEdit->text());
+        } else if (actionType == "Run Script") {
+            const QString code = m_scriptEdit ? m_scriptEdit->toPlainText() : QString();
+            if (code.trimmed().isEmpty()) return nullptr;
+            return QSharedPointer<RunScriptAction>::create(
+                m_scriptLangCombo->currentData().toString(),
+                code,
+                m_scriptSilentCheck->isChecked(),
+                m_scriptCopyOutCheck->isChecked());
         } else {
             qWarning() << "getAction (Create Mode): Unknown action type!";
             return nullptr;
@@ -262,6 +323,38 @@ void AddActionDialog::setAction(QSharedPointer<Action> actionToEdit)
         ui->stackedWidget->setCurrentIndex(6); // Delay widget index
         QSpinBox* spinBox = ui->stackedWidget->findChild<QSpinBox*>("delaySpinBox");
         if (spinBox) spinBox->setValue(delayAct->getDelayMs());
+    } else if (auto ifAct = qSharedPointerDynamicCast<IfAppRunningAction>(actionToEdit)) {
+        ui->actionTypeCombo->setCurrentText("If App Running");
+        ui->stackedWidget->setCurrentIndex(7);
+        if (m_ifProcessEdit) m_ifProcessEdit->setText(ifAct->getProcessName());
+        m_ifThenActions = ifAct->getThenActions();
+        m_ifElseActions = ifAct->getElseActions();
+        refreshActionListWidget(m_ifThenList, m_ifThenActions);
+        refreshActionListWidget(m_ifElseList, m_ifElseActions);
+    } else if (auto loopAct = qSharedPointerDynamicCast<LoopAction>(actionToEdit)) {
+        ui->actionTypeCombo->setCurrentText("Loop");
+        ui->stackedWidget->setCurrentIndex(8);
+        if (m_loopCountSpin) m_loopCountSpin->setValue(loopAct->getCount());
+        m_loopActions = loopAct->getActions();
+        refreshActionListWidget(m_loopActionsList, m_loopActions);
+    } else if (auto clipAct = qSharedPointerDynamicCast<ClipboardVariableAction>(actionToEdit)) {
+        ui->actionTypeCombo->setCurrentText("Clipboard Variable");
+        ui->stackedWidget->setCurrentIndex(9);
+        if (m_clipModeCombo) {
+            int idx = m_clipModeCombo->findData(clipAct->getMode());
+            if (idx >= 0) m_clipModeCombo->setCurrentIndex(idx);
+        }
+        if (m_clipValueEdit) m_clipValueEdit->setText(clipAct->getValue());
+    } else if (auto scriptAct = qSharedPointerDynamicCast<RunScriptAction>(actionToEdit)) {
+        ui->actionTypeCombo->setCurrentText("Run Script");
+        ui->stackedWidget->setCurrentIndex(10);
+        if (m_scriptLangCombo) {
+            int idx = m_scriptLangCombo->findData(scriptAct->getLanguage());
+            if (idx >= 0) m_scriptLangCombo->setCurrentIndex(idx);
+        }
+        if (m_scriptEdit) m_scriptEdit->setPlainText(scriptAct->getScript());
+        if (m_scriptSilentCheck) m_scriptSilentCheck->setChecked(scriptAct->getRunSilently());
+        if (m_scriptCopyOutCheck) m_scriptCopyOutCheck->setChecked(scriptAct->getCopyOutputToClipboard());
     } else {
         qWarning() << "AddActionDialog::setAction - Unknown action type for editing!";
         editingAction = nullptr;
@@ -313,4 +406,157 @@ void AddActionDialog::on_browseFolderButton_clicked()
 AddActionDialog::~AddActionDialog()
 {
     delete ui;
+}
+
+void AddActionDialog::refreshActionListWidget(QListWidget *listWidget, const QList<QSharedPointer<Action>> &actions)
+{
+    if (!listWidget) return;
+    listWidget->clear();
+    for (const auto &act : actions) {
+        if (act) {
+            listWidget->addItem(act->description());
+        }
+    }
+}
+
+void AddActionDialog::setupPhase3ActionPages()
+{
+    // Index 7: If App Running
+    QWidget *ifPage = new QWidget(this);
+    QVBoxLayout *ifLayout = new QVBoxLayout(ifPage);
+    ifLayout->addWidget(new QLabel("Process Name (e.g. chrome.exe, code.exe):", ifPage));
+    m_ifProcessEdit = new QLineEdit(ifPage);
+    m_ifProcessEdit->setPlaceholderText("chrome.exe");
+    ifLayout->addWidget(m_ifProcessEdit);
+
+    ifLayout->addWidget(new QLabel("Then Actions (when running):", ifPage));
+    m_ifThenList = new QListWidget(ifPage);
+    m_ifThenList->setMaximumHeight(90);
+    ifLayout->addWidget(m_ifThenList);
+    QHBoxLayout *thenBtnLayout = new QHBoxLayout();
+    QPushButton *addThenBtn = new QPushButton("+ Add Then Action", ifPage);
+    QPushButton *remThenBtn = new QPushButton("Remove", ifPage);
+    thenBtnLayout->addWidget(addThenBtn);
+    thenBtnLayout->addWidget(remThenBtn);
+    ifLayout->addLayout(thenBtnLayout);
+
+    ifLayout->addWidget(new QLabel("Else Actions (optional, when not running):", ifPage));
+    m_ifElseList = new QListWidget(ifPage);
+    m_ifElseList->setMaximumHeight(80);
+    ifLayout->addWidget(m_ifElseList);
+    QHBoxLayout *elseBtnLayout = new QHBoxLayout();
+    QPushButton *addElseBtn = new QPushButton("+ Add Else Action", ifPage);
+    QPushButton *remElseBtn = new QPushButton("Remove", ifPage);
+    elseBtnLayout->addWidget(addElseBtn);
+    elseBtnLayout->addWidget(remElseBtn);
+    ifLayout->addLayout(elseBtnLayout);
+
+    connect(addThenBtn, &QPushButton::clicked, this, [this]() {
+        AddActionDialog dlg(this);
+        if (dlg.exec() == QDialog::Accepted) {
+            if (auto act = dlg.getAction()) {
+                m_ifThenActions.append(act);
+                refreshActionListWidget(m_ifThenList, m_ifThenActions);
+            }
+        }
+    });
+    connect(remThenBtn, &QPushButton::clicked, this, [this]() {
+        int row = m_ifThenList->currentRow();
+        if (row >= 0 && row < m_ifThenActions.size()) {
+            m_ifThenActions.removeAt(row);
+            refreshActionListWidget(m_ifThenList, m_ifThenActions);
+        }
+    });
+    connect(addElseBtn, &QPushButton::clicked, this, [this]() {
+        AddActionDialog dlg(this);
+        if (dlg.exec() == QDialog::Accepted) {
+            if (auto act = dlg.getAction()) {
+                m_ifElseActions.append(act);
+                refreshActionListWidget(m_ifElseList, m_ifElseActions);
+            }
+        }
+    });
+    connect(remElseBtn, &QPushButton::clicked, this, [this]() {
+        int row = m_ifElseList->currentRow();
+        if (row >= 0 && row < m_ifElseActions.size()) {
+            m_ifElseActions.removeAt(row);
+            refreshActionListWidget(m_ifElseList, m_ifElseActions);
+        }
+    });
+    ui->stackedWidget->addWidget(ifPage);
+
+    // Index 8: Loop
+    QWidget *loopPage = new QWidget(this);
+    QVBoxLayout *loopLayout = new QVBoxLayout(loopPage);
+    loopLayout->addWidget(new QLabel("Repeat Count (1 - 1000):", loopPage));
+    m_loopCountSpin = new QSpinBox(loopPage);
+    m_loopCountSpin->setRange(1, 1000);
+    m_loopCountSpin->setValue(3);
+    loopLayout->addWidget(m_loopCountSpin);
+
+    loopLayout->addWidget(new QLabel("Actions to Repeat:", loopPage));
+    m_loopActionsList = new QListWidget(loopPage);
+    loopLayout->addWidget(m_loopActionsList);
+    QHBoxLayout *loopBtnLayout = new QHBoxLayout();
+    QPushButton *addLoopBtn = new QPushButton("+ Add Action", loopPage);
+    QPushButton *remLoopBtn = new QPushButton("Remove", loopPage);
+    loopBtnLayout->addWidget(addLoopBtn);
+    loopBtnLayout->addWidget(remLoopBtn);
+    loopLayout->addLayout(loopBtnLayout);
+
+    connect(addLoopBtn, &QPushButton::clicked, this, [this]() {
+        AddActionDialog dlg(this);
+        if (dlg.exec() == QDialog::Accepted) {
+            if (auto act = dlg.getAction()) {
+                m_loopActions.append(act);
+                refreshActionListWidget(m_loopActionsList, m_loopActions);
+            }
+        }
+    });
+    connect(remLoopBtn, &QPushButton::clicked, this, [this]() {
+        int row = m_loopActionsList->currentRow();
+        if (row >= 0 && row < m_loopActions.size()) {
+            m_loopActions.removeAt(row);
+            refreshActionListWidget(m_loopActionsList, m_loopActions);
+        }
+    });
+    ui->stackedWidget->addWidget(loopPage);
+
+    // Index 9: Clipboard Variable
+    QWidget *clipPage = new QWidget(this);
+    QVBoxLayout *clipLayout = new QVBoxLayout(clipPage);
+    clipLayout->addWidget(new QLabel("Clipboard Action Mode:", clipPage));
+    m_clipModeCombo = new QComboBox(clipPage);
+    m_clipModeCombo->addItem("Type Expanded Text", QStringLiteral("type"));
+    m_clipModeCombo->addItem("Set Clipboard Text", QStringLiteral("set"));
+    m_clipModeCombo->addItem("Append to Clipboard", QStringLiteral("append"));
+    clipLayout->addWidget(m_clipModeCombo);
+
+    clipLayout->addWidget(new QLabel("Template / Value (supports {{clipboard}}, {{date}}, {{time}}):", clipPage));
+    m_clipValueEdit = new QLineEdit(clipPage);
+    m_clipValueEdit->setText(QStringLiteral("{{clipboard}}"));
+    clipLayout->addWidget(m_clipValueEdit);
+    clipLayout->addStretch();
+    ui->stackedWidget->addWidget(clipPage);
+
+    // Index 10: Run Script
+    QWidget *scriptPage = new QWidget(this);
+    QVBoxLayout *scriptLayout = new QVBoxLayout(scriptPage);
+    scriptLayout->addWidget(new QLabel("Script Language:", scriptPage));
+    m_scriptLangCombo = new QComboBox(scriptPage);
+    m_scriptLangCombo->addItem("PowerShell (.ps1)", QStringLiteral("powershell"));
+    m_scriptLangCombo->addItem("Python (.py)", QStringLiteral("python"));
+    scriptLayout->addWidget(m_scriptLangCombo);
+
+    scriptLayout->addWidget(new QLabel("Script (supports {{clipboard}} and $env:COMPANION_CLIPBOARD / os.environ['COMPANION_CLIPBOARD']):", scriptPage));
+    m_scriptEdit = new QPlainTextEdit(scriptPage);
+    m_scriptEdit->setPlaceholderText("Write-Output \"Clipboard: $env:COMPANION_CLIPBOARD\"");
+    scriptLayout->addWidget(m_scriptEdit);
+
+    m_scriptSilentCheck = new QCheckBox("Run silently in background (no console window)", scriptPage);
+    m_scriptSilentCheck->setChecked(true);
+    m_scriptCopyOutCheck = new QCheckBox("Copy script stdout to clipboard", scriptPage);
+    scriptLayout->addWidget(m_scriptSilentCheck);
+    scriptLayout->addWidget(m_scriptCopyOutCheck);
+    ui->stackedWidget->addWidget(scriptPage);
 }

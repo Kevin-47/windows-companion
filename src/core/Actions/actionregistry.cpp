@@ -6,6 +6,28 @@
 #include "openfolderaction.h"
 #include "openvscodefolderaction.h"
 #include "typekeystrokeaction.h"
+#include "ifapprunningaction.h"
+#include "loopaction.h"
+#include "clipboardvariableaction.h"
+#include "runscriptaction.h"
+#include <QJsonArray>
+
+namespace {
+QList<QSharedPointer<Action>> parseActionArray(const QJsonArray &arr)
+{
+    QList<QSharedPointer<Action>> list;
+    for (const QJsonValue &val : arr) {
+        if (!val.isObject()) continue;
+        const QJsonObject obj = val.toObject();
+        const QString type = obj[QStringLiteral("type")].toString();
+        auto act = ActionRegistry::instance()->createAction(type, obj);
+        if (act) {
+            list.append(act);
+        }
+    }
+    return list;
+}
+}
 
 ActionRegistry* ActionRegistry::s_instance = nullptr;
 
@@ -53,16 +75,60 @@ void ActionRegistry::registerDefaultActions()
 
     reg->registerAction("Type Keystroke", 
                         "Simulate typing text keystrokes.",
-                        "// For 'Type Keystroke', provide 'text' (string to type).",
+                        "// For 'Type Keystroke', provide 'text' (string to type; supports {{clipboard}}, {{date}}, {{time}}).",
                         [](const QJsonObject& obj) { return QSharedPointer<TypeKeystrokeAction>::create(obj["text"].toString()); });
+
+    reg->registerAction("If App Running",
+                        "Conditionally execute actions if a process (e.g. chrome.exe) is currently running.",
+                        "// For 'If App Running', provide 'processName' (e.g. 'chrome.exe'), 'thenActions' (array of actions), and optional 'elseActions' (array of actions).",
+                        [](const QJsonObject& obj) {
+                            return QSharedPointer<IfAppRunningAction>::create(
+                                obj["processName"].toString(),
+                                parseActionArray(obj["thenActions"].toArray()),
+                                parseActionArray(obj["elseActions"].toArray()));
+                        });
+
+    reg->registerAction("Loop",
+                        "Repeat a nested list of actions N times.",
+                        "// For 'Loop', provide 'count' (integer 1..1000) and 'actions' (array of nested actions).",
+                        [](const QJsonObject& obj) {
+                            return QSharedPointer<LoopAction>::create(
+                                obj["count"].toInt(2),
+                                parseActionArray(obj["actions"].toArray()));
+                        });
+
+    reg->registerAction("Clipboard Variable",
+                        "Type, set, or append using {{clipboard}}, {{date}}, {{time}} template variables.",
+                        "// For 'Clipboard Variable', provide 'mode' ('type', 'set', or 'append') and 'value' (string with {{clipboard}}).",
+                        [](const QJsonObject& obj) {
+                            return QSharedPointer<ClipboardVariableAction>::create(
+                                obj["mode"].toString("type"),
+                                obj["value"].toString("{{clipboard}}"));
+                        });
+
+    reg->registerAction("Run Script",
+                        "Execute a PowerShell or Python script, optionally copying stdout to the clipboard.",
+                        "// For 'Run Script', provide 'language' ('powershell' or 'python'), 'script' (code string), optional 'runSilently' (bool), and 'copyOutputToClipboard' (bool).",
+                        [](const QJsonObject& obj) {
+                            return QSharedPointer<RunScriptAction>::create(
+                                obj["language"].toString("powershell"),
+                                obj["script"].toString(),
+                                obj.contains("runSilently") ? obj["runSilently"].toBool(true) : true,
+                                obj["copyOutputToClipboard"].toBool(false));
+                        });
 
     // Register legacy/serialized JSON type aliases for unified deserialization
     reg->registerAlias("OpenAppAction", "Open App");
     reg->registerAlias("OpenURLAction", "Open URL");
     reg->registerAlias("RunCommandAction", "Run Command");
+    reg->registerAlias("DelayAction", "Delay");
     reg->registerAlias("OpenFolderAction", "Open Folder");
     reg->registerAlias("OpenVSCodeFolderAction", "Open Folder in VS Code");
     reg->registerAlias("TypeKeystrokeAction", "Type Keystroke");
+    reg->registerAlias("IfAppRunningAction", "If App Running");
+    reg->registerAlias("LoopAction", "Loop");
+    reg->registerAlias("ClipboardVariableAction", "Clipboard Variable");
+    reg->registerAlias("RunScriptAction", "Run Script");
 }
 
 ActionRegistry::ActionRegistry()
