@@ -17,6 +17,24 @@
       "description": "Access your clipboard history and manage copied items.",
       "icon": ":/resources/icons/clipboard.png",
       "widget": "ClipboardSyncWidget"
+    },
+    {
+      "name": "Window Tools",
+      "description": "Snap zones, custom tiling layouts, Always-on-Top pinning, and window opacity.",
+      "icon": ":/resources/icons/app_icon.png",
+      "widget": "WindowToolsWidget"
+    },
+    {
+      "name": "Text Expander",
+      "description": "System-wide auto-expanding snippets for shortcuts like ;sig, ;date, or ;clip.",
+      "icon": ":/resources/icons/macro.png",
+      "widget": "TextExpanderWidget"
+    },
+    {
+      "name": "Screen Tools",
+      "description": "Screen Color Picker eyedropper and Quick OCR powered by Windows native OCR.",
+      "icon": ":/resources/icons/app_icon.png",
+      "widget": "ScreenToolsWidget"
     }
   ]
 }

@@ -9,6 +9,9 @@
 #include "MacroManager/macromanagerwidget.h"
 #include "FileShare/filesharewidget.h"
 #include "ClipboardSync/clipboardsyncwidget.h"
+#include "WindowTools/windowtoolswidget.h"
+#include "TextExpander/textexpanderwidget.h"
+#include "ScreenTools/screentoolswidget.h"
 #include "settingswidget.h"
 
 #include <QSharedPointer>
@@ -226,6 +229,15 @@ QWidget* MainWindow::createWidgetForModule(const QString& moduleName)
     }
     if (info.widgetClass == "ClipboardSyncWidget") {
         return new ClipboardSyncWidget(controller, clipboardSyncManager, info, stackWidget); // Pass stackWidget as parent
+    }
+    if (info.widgetClass == "WindowToolsWidget") {
+        return new WindowToolsWidget(controller->getWindowManager(), info, stackWidget);
+    }
+    if (info.widgetClass == "TextExpanderWidget") {
+        return new TextExpanderWidget(controller->getTextExpanderManager(), info, stackWidget);
+    }
+    if (info.widgetClass == "ScreenToolsWidget") {
+        return new ScreenToolsWidget(controller->getScreenToolManager(), info, stackWidget);
     }
     if (info.widgetClass == "SettingsWidget") {
         // This shouldn't normally be created here as it's static in the sidebar,

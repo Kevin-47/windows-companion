@@ -164,11 +164,11 @@ cmake --build build
 - [x] **Live Macro Recorder:** Record real keystrokes, app switches, and delays directly into a macro (`MacroRecorder`).
 - [x] **Conditional & Scriptable Actions:** Add `If App Running`, `Loop`, `Clipboard Variable`, and PowerShell/Python script actions (`RunScriptAction`) with `{{clipboard}}` variable expansion.
 
-### Phase 4 — New Modular Windows Utilities
-- [ ] **Window Manager / Snap Zones:** Custom window tiling layouts and hotkeys.
-- [ ] **Always-on-Top & Opacity Pin:** Shortcut to pin any window above others or adjust transparency.
-- [ ] **Text Expander / Snippets:** System-wide auto-expansion for shortcuts like `;email` or `;sig`.
-- [ ] **Screen Color Picker & Quick OCR:** Eyedropper + Windows native OCR to copy text directly from any screen region.
+### Phase 4 — New Modular Windows Utilities *(Completed)*
+- [x] **Window Manager / Snap Zones:** Custom window tiling layouts and hotkeys (`WindowManager`, `WindowToolsWidget`).
+- [x] **Always-on-Top & Opacity Pin:** Shortcut and UI controls to pin any window above others (`Ctrl+Alt+T`) or adjust transparency (`Ctrl+Alt+[` / `Ctrl+Alt+]`).
+- [x] **Text Expander / Snippets:** System-wide auto-expansion for shortcuts like `;email`, `;sig`, `;date`, or `;clip` (`TextExpanderManager`, `TextExpanderWidget`).
+- [x] **Screen Color Picker & Quick OCR:** Eyedropper (`Ctrl+Shift+C`) + Windows native OCR (`Ctrl+Shift+O`) to copy colors or text directly from any screen region (`ScreenToolManager`, `ScreenToolsWidget`).
 
 ---
 

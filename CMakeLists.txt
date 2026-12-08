@@ -88,6 +88,18 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
         src/modules/ClipboardSync/clipboardsyncwidget.h
         src/modules/ClipboardSync/clipboardsyncwidget.cpp
         src/modules/ClipboardSync/clipboardsyncwidget.ui
+        src/modules/WindowTools/windowmanager.h
+        src/modules/WindowTools/windowmanager.cpp
+        src/modules/WindowTools/windowtoolswidget.h
+        src/modules/WindowTools/windowtoolswidget.cpp
+        src/modules/TextExpander/textexpandermanager.h
+        src/modules/TextExpander/textexpandermanager.cpp
+        src/modules/TextExpander/textexpanderwidget.h
+        src/modules/TextExpander/textexpanderwidget.cpp
+        src/modules/ScreenTools/screentoolmanager.h
+        src/modules/ScreenTools/screentoolmanager.cpp
+        src/modules/ScreenTools/screentoolswidget.h
+        src/modules/ScreenTools/screentoolswidget.cpp
         src/core/Actions/openvscodefolderaction.cpp src/core/Actions/openvscodefolderaction.h
         src/core/Actions/openfolderaction.h src/core/Actions/openfolderaction.cpp
         src/core/Actions/runcommandaction.h src/core/Actions/runcommandaction.cpp
