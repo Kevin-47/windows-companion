@@ -1,9 +1,12 @@
 #include "quicklauncher.h"
 #include "MacroManager/macromanager.h"
 #include "ClipboardSync/clipboardhistorystore.h"
+#include "WindowTools/windowmanager.h"
+#include "ScreenTools/screentoolmanager.h"
 #include "Utils/appdiscoverymanager.h"
 #include "Actions/openappaction.h"
 #include "AI/aimanager.h"
+#include <QTimer>
 
 #include <QApplication>
 #include <QClipboard>
@@ -39,6 +42,12 @@ QuickLauncher::QuickLauncher(MacroManager *macroManager,
     connect(m_aiManager, &AIManager::promptFailed, this, &QuickLauncher::onPromptFailed);
 
     setupUi();
+}
+
+void QuickLauncher::setUtilities(WindowManager *windowManager, ScreenToolManager *screenToolManager)
+{
+    m_windowManager = windowManager;
+    m_screenToolManager = screenToolManager;
 }
 
 void QuickLauncher::setupUi()
@@ -271,6 +280,30 @@ void QuickLauncher::populateResults(const QString &query)
         }
     }
 
+    // 1.5 Built-in Utility Commands (Color Picker, Quick OCR, Always-on-Top, Snap Zones)
+    auto addUtility = [this, &trimmed](const QString &label, const QString &actionId) {
+        if (trimmed.isEmpty() || label.contains(trimmed, Qt::CaseInsensitive)) {
+            QListWidgetItem *item = new QListWidgetItem(label, m_resultsList);
+            item->setData(RoleKind, KindUtility);
+            item->setData(RolePayload, actionId);
+        }
+    };
+    if (m_screenToolManager) {
+        addUtility(QStringLiteral("🎨 [Tool] Pick Screen Color (Eyedropper)"), QStringLiteral("tool:color"));
+        addUtility(QStringLiteral("🔍 [Tool] Quick OCR Screen Region"), QStringLiteral("tool:ocr"));
+    }
+    if (m_windowManager) {
+        addUtility(QStringLiteral("📌 [Window] Toggle Always-on-Top"), QStringLiteral("win:pin"));
+        if (!trimmed.isEmpty()) {
+            for (const SnapZone &z : m_windowManager->getSnapZones()) {
+                const QString label = QStringLiteral("🪟 [Snap] %1").arg(z.name);
+                if (label.contains(trimmed, Qt::CaseInsensitive)) {
+                    addUtility(label, QStringLiteral("snap:") + z.id);
+                }
+            }
+        }
+    }
+
     // 2. Installed Apps
     const QMap<QString, QString> apps = AppDiscoveryManager::instance()->getInstalledApps();
     QFileIconProvider iconProvider;
@@ -353,6 +386,20 @@ void QuickLauncher::executeItem(QListWidgetItem *item)
         if (QClipboard *cb = QGuiApplication::clipboard()) {
             cb->setText(text);
         }
+    } else if (kind == KindUtility) {
+        const QString cmd = item->data(RolePayload).toString();
+        hide();
+        QTimer::singleShot(140, this, [this, cmd]() {
+            if (cmd == QLatin1String("tool:color") && m_screenToolManager) {
+                m_screenToolManager->startColorPicker();
+            } else if (cmd == QLatin1String("tool:ocr") && m_screenToolManager) {
+                m_screenToolManager->startQuickOcr();
+            } else if (cmd == QLatin1String("win:pin") && m_windowManager) {
+                m_windowManager->toggleAlwaysOnTopForeground();
+            } else if (cmd.startsWith(QLatin1String("snap:")) && m_windowManager) {
+                m_windowManager->snapForegroundWindow(cmd.mid(5));
+            }
+        });
     } else if (kind == KindAiPrompt) {
         const QString prompt = item->data(RolePayload).toString();
         if (!m_aiManager->askPrompt(prompt)) {

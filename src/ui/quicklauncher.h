@@ -14,6 +14,8 @@ class QLabel;
 class MacroManager;
 class ClipboardHistoryStore;
 class AIManager;
+class WindowManager;
+class ScreenToolManager;
 
 class QuickLauncher : public QWidget
 {
@@ -23,6 +25,7 @@ public:
                            ClipboardHistoryStore *clipboardStore,
                            QWidget *parent = nullptr);
 
+    void setUtilities(WindowManager *windowManager, ScreenToolManager *screenToolManager);
     void togglePalette();
     void openPalette();
 
@@ -42,7 +45,8 @@ private:
         KindMacro = 1,
         KindClipboard = 2,
         KindApp = 3,
-        KindAiPrompt = 4
+        KindAiPrompt = 4,
+        KindUtility = 5
     };
 
     void setupUi();
@@ -54,6 +58,8 @@ private:
     MacroManager *m_macroManager = nullptr;
     ClipboardHistoryStore *m_clipboardStore = nullptr;
     AIManager *m_aiManager = nullptr;
+    WindowManager *m_windowManager = nullptr;
+    ScreenToolManager *m_screenToolManager = nullptr;
 
     QWidget *m_container = nullptr;
     QLineEdit *m_searchEdit = nullptr;
