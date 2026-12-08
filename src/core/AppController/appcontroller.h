@@ -12,20 +12,25 @@
 #include <FileShare/filesharemanager.h>
 #include <ClipboardSync/clipboardsyncmanager.h>
 
+class QuickLauncher;
+
 class AppController : public QObject
 {
     Q_OBJECT
 public:
     explicit AppController(QMainWindow * window, QObject *parent = nullptr);
+    ~AppController() override;
     void start();
     MacroManager* getMacroManager() const { return macroManager; }
     LocalShareServer* getShareServer() const { return shareServer; }
     FileShareManager* getFileShareManager() const { return fileShareManager; }
     ClipboardSyncManager* getClipboardSyncManager() const { return clipboardSyncManager; }
+    QuickLauncher* getQuickLauncher() const { return quickLauncher; }
     bool isClipboardSyncEnabled() const;
 
 public slots:
     void setClipboardSyncEnabled(bool enabled);
+    void setQuickLauncherShortcut(const QString &shortcut);
 
 private:
     QSystemTrayIcon *trayIcon;
@@ -36,6 +41,8 @@ private:
     LocalShareServer* shareServer;
     FileShareManager* fileShareManager;
     ClipboardSyncManager* clipboardSyncManager;
+    QuickLauncher* quickLauncher = nullptr;
+    QHotkey* quickLauncherHotkey = nullptr;
     bool clipboardSyncEnabled = true;
 
     void setupTray();

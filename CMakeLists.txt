@@ -92,7 +92,14 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
         src/core/Actions/openfolderaction.h src/core/Actions/openfolderaction.cpp
         src/core/Actions/runcommandaction.h src/core/Actions/runcommandaction.cpp
         src/core/Actions/delayaction.h src/core/Actions/delayaction.cpp
+        src/core/Actions/macrovariables.h src/core/Actions/macrovariables.cpp
+        src/core/Actions/ifapprunningaction.h src/core/Actions/ifapprunningaction.cpp
+        src/core/Actions/loopaction.h src/core/Actions/loopaction.cpp
+        src/core/Actions/clipboardvariableaction.h src/core/Actions/clipboardvariableaction.cpp
+        src/core/Actions/runscriptaction.h src/core/Actions/runscriptaction.cpp
         src/core/Actions/actionregistry.cpp src/core/Actions/actionregistry.h
+        src/modules/MacroManager/macrorecorder.h src/modules/MacroManager/macrorecorder.cpp
+        src/ui/quicklauncher.h src/ui/quicklauncher.cpp
         src/ui/settingswidget.h
         src/ui/settingswidget.cpp
         src/ui/settingswidget.ui

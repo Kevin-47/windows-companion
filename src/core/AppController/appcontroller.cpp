@@ -1,5 +1,6 @@
 // Author: kevingeorge
 #include "appcontroller.h"
+#include "quicklauncher.h"
 #include <QIcon>
 #include <QMenu>
 #include <QDebug>
@@ -39,6 +40,13 @@ AppController::AppController(QMainWindow *window, QObject *parent)
     // Load macros after the connections are made
     macroManager->loadMacros();
 
+    // Initialize Quick Launcher command palette & global hotkey
+    quickLauncher = new QuickLauncher(macroManager, clipboardSyncManager->getHistoryStore());
+    quickLauncherHotkey = new QHotkey(this);
+    connect(quickLauncherHotkey, &QHotkey::activated, quickLauncher, &QuickLauncher::togglePalette);
+    const QString launcherShortcut = settings.value("quickLauncherShortcut", QStringLiteral("Ctrl+Space")).toString();
+    setQuickLauncherShortcut(launcherShortcut);
+
     connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &AppController::onSystemClipboardChanged);
     connect(shareServer, &LocalShareServer::mobileNotificationReceived, this, &AppController::onMobileNotificationReceived);
     connect(shareServer, &LocalShareServer::mediaControlRequested, this, &AppController::onMediaControlRequested);
@@ -56,6 +64,12 @@ AppController::AppController(QMainWindow *window, QObject *parent)
             qDebug() << "AppController: PC Clipboard updated from mobile.";
         }
     });
+}
+
+AppController::~AppController()
+{
+    delete quickLauncher;
+    quickLauncher = nullptr;
 }
 
 void AppController::start()
@@ -151,12 +165,39 @@ void AppController::onMediaControlRequested(const QString &action)
 #endif
 }
 
+void AppController::setQuickLauncherShortcut(const QString &shortcut)
+{
+    if (!quickLauncherHotkey) {
+        return;
+    }
+
+    quickLauncherHotkey->setRegistered(false);
+    if (shortcut.isEmpty() || shortcut.compare(QLatin1String("Disabled"), Qt::CaseInsensitive) == 0) {
+        return;
+    }
+
+    const QKeySequence seq(shortcut);
+    if (!seq.isEmpty()) {
+        quickLauncherHotkey->setShortcut(seq, true);
+        if (!quickLauncherHotkey->isRegistered()) {
+            qWarning() << "AppController: Failed to register Quick Launcher hotkey:" << shortcut;
+        } else {
+            qDebug() << "AppController: Quick Launcher hotkey registered:" << shortcut;
+        }
+    }
+}
+
 void AppController::setupTray(){
     trayIcon = new QSystemTrayIcon(this);
     trayIcon->setIcon(QIcon(":/resources/icons/app_icon.png"));
     trayIcon->setToolTip("windows-companion");
 
     trayMenu = new QMenu(nullptr);
+    trayMenu->addAction("Quick Launcher", this, [this]() {
+        if (quickLauncher) {
+            quickLauncher->openPalette();
+        }
+    });
     trayMenu->addAction("Open", this, [=](){
         mainWindow->show();
     });

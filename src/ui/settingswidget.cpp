@@ -8,6 +8,10 @@
 #include <QDebug>
 #include <QDir>
 #include <QCheckBox>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QComboBox>
 
 SettingsWidget::SettingsWidget(QWidget *parent) :
     QWidget(parent),
@@ -18,6 +22,7 @@ SettingsWidget::SettingsWidget(QWidget *parent) :
     QStringList styleKeys = QStyleFactory::keys();
     ui->styleComboBox->addItems(styleKeys);
 
+    setupQuickLauncherSettings();
     loadSettings();
 
     connect(ui->styleComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &SettingsWidget::onStyleComboBoxCurrentIndexChanged);
@@ -85,6 +90,49 @@ void SettingsWidget::loadSettings()
     QString apiKey = SecureStorage::loadSecret("geminiApiKey");
     ui->apiKeyLineEdit->setText(apiKey);
     qDebug() << "Loaded Gemini API Key";
+
+    if (m_quickLauncherCombo) {
+        const QString savedShortcut = settings.value("quickLauncherShortcut", QStringLiteral("Ctrl+Space")).toString();
+        const int idx = m_quickLauncherCombo->findText(savedShortcut);
+        if (idx >= 0) {
+            m_quickLauncherCombo->blockSignals(true);
+            m_quickLauncherCombo->setCurrentIndex(idx);
+            m_quickLauncherCombo->blockSignals(false);
+        }
+    }
+}
+
+void SettingsWidget::setupQuickLauncherSettings()
+{
+    QGroupBox *launcherGroup = new QGroupBox(QStringLiteral("Quick Launcher"), this);
+    QHBoxLayout *layout = new QHBoxLayout(launcherGroup);
+    layout->addWidget(new QLabel(QStringLiteral("Global Shortcut:"), launcherGroup));
+    m_quickLauncherCombo = new QComboBox(launcherGroup);
+    m_quickLauncherCombo->addItems({
+        QStringLiteral("Ctrl+Space"),
+        QStringLiteral("Alt+Space"),
+        QStringLiteral("Ctrl+Alt+Space"),
+        QStringLiteral("Disabled")
+    });
+    layout->addWidget(m_quickLauncherCombo);
+
+    if (QVBoxLayout *mainLayout = qobject_cast<QVBoxLayout *>(this->layout())) {
+        // Insert right before the bottom vertical spacer
+        const int insertIdx = qMax(0, mainLayout->count() - 1);
+        mainLayout->insertWidget(insertIdx, launcherGroup);
+    }
+
+    connect(m_quickLauncherCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &SettingsWidget::onQuickLauncherShortcutChanged);
+}
+
+void SettingsWidget::onQuickLauncherShortcutChanged(int index)
+{
+    if (index < 0 || !m_quickLauncherCombo) return;
+    const QString shortcut = m_quickLauncherCombo->currentText();
+    QSettings settings;
+    settings.setValue("quickLauncherShortcut", shortcut);
+    emit quickLauncherShortcutChanged(shortcut);
 }
 
 void SettingsWidget::saveSettings(const QString &styleName)

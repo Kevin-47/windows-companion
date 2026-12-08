@@ -159,10 +159,10 @@ cmake --build build
 - [x] **Connected Devices Panel:** View connected `android-companion` / browser WebSocket clients and disconnect devices from `FileShareWidget`.
 - [x] **Notification & Media Bridge:** Mirror mobile notifications to Windows tray toasts (`/notify`) and control PC media/volume (`/media` + web Media Remote).
 
-### Phase 3 — Command Palette & Smart Macros
-- [ ] **Quick Launcher (`Ctrl+Space` / `Alt+Space`):** Spotlight/Raycast-style floating bar to run macros, search clipboard history, launch apps, or trigger one-off AI prompts.
-- [ ] **Live Macro Recorder:** Record real keystrokes, app switches, and delays directly into a macro.
-- [ ] **Conditional & Scriptable Actions:** Add `If App Running`, `Loop`, `Clipboard Variable`, and PowerShell/Python script actions.
+### Phase 3 — Command Palette & Smart Macros *(Completed)*
+- [x] **Quick Launcher (`Ctrl+Space` / `Alt+Space`):** Spotlight/Raycast-style floating bar (`QuickLauncher`) to run macros, search clipboard history, launch apps, or trigger one-off AI prompts.
+- [x] **Live Macro Recorder:** Record real keystrokes, app switches, and delays directly into a macro (`MacroRecorder`).
+- [x] **Conditional & Scriptable Actions:** Add `If App Running`, `Loop`, `Clipboard Variable`, and PowerShell/Python script actions (`RunScriptAction`) with `{{clipboard}}` variable expansion.
 
 ### Phase 4 — New Modular Windows Utilities
 - [ ] **Window Manager / Snap Zones:** Custom window tiling layouts and hotkeys.

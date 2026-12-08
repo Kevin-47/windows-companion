@@ -103,6 +103,8 @@ void MainWindow::setupDynamicUI() {
 
     // Add Settings Widget to Stack
     SettingsWidget *settings = new SettingsWidget(stackWidget);
+    connect(settings, &SettingsWidget::quickLauncherShortcutChanged,
+            controller, &AppController::setQuickLauncherShortcut);
     stackWidget->addWidget(settings);
 
     // Add Module Buttons
