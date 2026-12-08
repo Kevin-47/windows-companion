@@ -9,6 +9,7 @@
 #include <QMessageBox>
 #include "HotkeyManager/hotkeyrecorder.h"
 #include "aigeneratordialog.h"
+#include "macrorecorder.h"
 #include "../../core/AI/aimanager.h"
 
 MacroManagerWidget::MacroManagerWidget(MacroManager* manager, const ModuleInfo& info, QWidget *parent)
@@ -34,6 +35,8 @@ MacroManagerWidget::MacroManagerWidget(MacroManager* manager, const ModuleInfo& 
     aiManager = new AIManager(this);
     connect(aiManager, &AIManager::macroGenerated, this, &MacroManagerWidget::onAiMacroGenerated);
     connect(aiManager, &AIManager::generationFailed, this, &MacroManagerWidget::onAiGenerationFailed);
+
+    macroRecorder = new MacroRecorder(this);
 
     populateMacroList();
 }
@@ -189,6 +192,39 @@ void MacroManagerWidget::onAiGenerationFailed(const QString &errorMsg)
     ui->generateAiMacroButton->setText("Generate with AI ✨");
     ui->generateAiMacroButton->setEnabled(true);
     QMessageBox::critical(this, "AI Generation Failed", "Failed to generate macro:\n" + errorMsg);
+}
+
+void MacroManagerWidget::on_recordMacroButton_clicked()
+{
+    if (!macroRecorder->isRecording()) {
+        macroRecorder->startRecording();
+        ui->recordMacroButton->setText("Stop Recording ⏹");
+        ui->recordMacroButton->setStyleSheet("background-color: #c42b1c; color: white; font-weight: bold;");
+    } else {
+        const QList<QSharedPointer<Action>> recorded = macroRecorder->stopRecording();
+        ui->recordMacroButton->setText("Record Macro 🔴");
+        ui->recordMacroButton->setStyleSheet(QString());
+
+        if (recorded.isEmpty()) {
+            QMessageBox::information(this, "Macro Recorder", "No external keystrokes or app switches were recorded.");
+            return;
+        }
+
+        if (!currentMacro) {
+            auto newMacro = QSharedPointer<Macro>::create();
+            newMacro->name = "Recorded Macro";
+            for (const auto &act : recorded) {
+                newMacro->addAction(act);
+            }
+            manager->addMacro(newMacro);
+        } else {
+            for (const auto &act : recorded) {
+                currentMacro->addAction(act);
+            }
+            updateActionList();
+            emit manager->macroEdited(currentMacro);
+        }
+    }
 }
 
 void MacroManagerWidget::on_executeMacroButton_clicked()

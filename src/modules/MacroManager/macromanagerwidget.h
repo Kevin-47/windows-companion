@@ -51,9 +51,11 @@ private slots:
     void on_generateAiMacroButton_clicked();
     void onAiMacroGenerated(QSharedPointer<Macro> macro);
     void onAiGenerationFailed(const QString &errorMsg);
+    void on_recordMacroButton_clicked();
 
 private:
     class AIManager *aiManager;
+    class MacroRecorder *macroRecorder;
 };
 
 #endif // MACROMANAGERWIDGET_H

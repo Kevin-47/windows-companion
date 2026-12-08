@@ -131,6 +131,46 @@ bool AIManager::transformText(const QString &text, const QString &instruction)
     return true;
 }
 
+bool AIManager::askPrompt(const QString &prompt)
+{
+    QString apiKey = SecureStorage::loadSecret("geminiApiKey");
+    if (apiKey.isEmpty() || prompt.trimmed().isEmpty()) {
+        return false;
+    }
+
+    QUrl url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + apiKey);
+    QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+
+    QJsonObject payload;
+    QJsonObject sysInstructionObj;
+    QJsonArray sysParts;
+    QJsonObject sysPart;
+    sysPart["text"] = QStringLiteral(
+        "You are a concise, helpful desktop assistant inside the windows-companion Quick Launcher. "
+        "Provide clear, direct answers."
+    );
+    sysParts.append(sysPart);
+    sysInstructionObj["parts"] = sysParts;
+    payload["system_instruction"] = sysInstructionObj;
+
+    QJsonArray contents;
+    QJsonObject contentItem;
+    QJsonObject parts;
+    parts["text"] = prompt;
+    QJsonArray partsArray;
+    partsArray.append(parts);
+    contentItem["parts"] = partsArray;
+    contents.append(contentItem);
+    payload["contents"] = contents;
+
+    QJsonDocument doc(payload);
+    QNetworkReply *reply = networkManager->post(request, doc.toJson());
+    reply->setProperty("requestType", QStringLiteral("prompt"));
+
+    return true;
+}
+
 void AIManager::onReplyFinished(QNetworkReply *reply)
 {
     const QString requestType = reply->property("requestType").toString();
@@ -140,6 +180,8 @@ void AIManager::onReplyFinished(QNetworkReply *reply)
         QString errMsg = "Network error: " + reply->errorString() + "\nServer Reply: " + QString::fromUtf8(errorBody);
         if (requestType == QLatin1String("text")) {
             emit textTransformFailed(errMsg);
+        } else if (requestType == QLatin1String("prompt")) {
+            emit promptFailed(errMsg);
         } else {
             emit generationFailed(errMsg);
         }
@@ -155,6 +197,8 @@ void AIManager::onReplyFinished(QNetworkReply *reply)
     if (candidates.isEmpty()) {
         if (requestType == QLatin1String("text")) {
             emit textTransformFailed("Empty response from AI.");
+        } else if (requestType == QLatin1String("prompt")) {
+            emit promptFailed("Empty response from AI.");
         } else {
             emit generationFailed("Empty response from AI.");
         }
@@ -168,6 +212,8 @@ void AIManager::onReplyFinished(QNetworkReply *reply)
     if (parts.isEmpty()) {
         if (requestType == QLatin1String("text")) {
             emit textTransformFailed("No text parts in AI response.");
+        } else if (requestType == QLatin1String("prompt")) {
+            emit promptFailed("No text parts in AI response.");
         } else {
             emit generationFailed("No text parts in AI response.");
         }
@@ -179,6 +225,11 @@ void AIManager::onReplyFinished(QNetworkReply *reply)
 
     if (requestType == QLatin1String("text")) {
         emit textTransformed(textResult);
+        reply->deleteLater();
+        return;
+    }
+    if (requestType == QLatin1String("prompt")) {
+        emit promptAnswered(textResult);
         reply->deleteLater();
         return;
     }
