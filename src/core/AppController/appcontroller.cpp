@@ -23,6 +23,17 @@ AppController::AppController(QMainWindow *window, QObject *parent)
     shareServer = new LocalShareServer(this);
     fileShareManager = new FileShareManager(this);
     clipboardSyncManager = new ClipboardSyncManager(this);
+    windowManager = new WindowManager(this);
+    textExpanderManager = new TextExpanderManager(this);
+    screenToolManager = new ScreenToolManager(this);
+
+    auto showToast = [this](const QString &title, const QString &message) {
+        if (trayIcon) {
+            trayIcon->showMessage(title, message, QSystemTrayIcon::Information, 3500);
+        }
+    };
+    connect(windowManager, &WindowManager::statusMessage, this, showToast);
+    connect(screenToolManager, &ScreenToolManager::statusMessage, this, showToast);
 
     shareServer->setFileShareManager(fileShareManager);
     shareServer->setClipboardSyncManager(clipboardSyncManager);
@@ -42,6 +53,7 @@ AppController::AppController(QMainWindow *window, QObject *parent)
 
     // Initialize Quick Launcher command palette & global hotkey
     quickLauncher = new QuickLauncher(macroManager, clipboardSyncManager->getHistoryStore());
+    quickLauncher->setUtilities(windowManager, screenToolManager);
     quickLauncherHotkey = new QHotkey(this);
     connect(quickLauncherHotkey, &QHotkey::activated, quickLauncher, &QuickLauncher::togglePalette);
     const QString launcherShortcut = settings.value("quickLauncherShortcut", QStringLiteral("Ctrl+Space")).toString();

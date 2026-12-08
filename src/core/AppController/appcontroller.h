@@ -11,6 +11,9 @@
 #include <LocalShareServer/localshareserver.h>
 #include <FileShare/filesharemanager.h>
 #include <ClipboardSync/clipboardsyncmanager.h>
+#include <WindowTools/windowmanager.h>
+#include <TextExpander/textexpandermanager.h>
+#include <ScreenTools/screentoolmanager.h>
 
 class QuickLauncher;
 
@@ -25,6 +28,9 @@ public:
     LocalShareServer* getShareServer() const { return shareServer; }
     FileShareManager* getFileShareManager() const { return fileShareManager; }
     ClipboardSyncManager* getClipboardSyncManager() const { return clipboardSyncManager; }
+    WindowManager* getWindowManager() const { return windowManager; }
+    TextExpanderManager* getTextExpanderManager() const { return textExpanderManager; }
+    ScreenToolManager* getScreenToolManager() const { return screenToolManager; }
     QuickLauncher* getQuickLauncher() const { return quickLauncher; }
     bool isClipboardSyncEnabled() const;
 
@@ -41,6 +47,9 @@ private:
     LocalShareServer* shareServer;
     FileShareManager* fileShareManager;
     ClipboardSyncManager* clipboardSyncManager;
+    WindowManager* windowManager = nullptr;
+    TextExpanderManager* textExpanderManager = nullptr;
+    ScreenToolManager* screenToolManager = nullptr;
     QuickLauncher* quickLauncher = nullptr;
     QHotkey* quickLauncherHotkey = nullptr;
     bool clipboardSyncEnabled = true;
