@@ -31,17 +31,22 @@ jobs:
           echo "tag=$tag" >> $env:GITHUB_OUTPUT
           echo "version=$ver" >> $env:GITHUB_OUTPUT
 
-      - name: Install Qt 6 (MinGW 64-bit)
+      - name: Setup MSVC 2022 x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Qt 6 (MSVC 2022 64-bit)
         id: install-qt
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.1'
           host: 'windows'
           target: 'desktop'
-          arch: 'win64_mingw'
+          arch: 'win64_msvc2022_64'
           modules: 'qthttpserver qtwebsockets'
 
-      - name: Setup MinGW, Ninja & Qt in PATH
+      - name: Setup Qt & Ninja in PATH
         shell: pwsh
         run: |
           $qtDir = "${{ steps.install-qt.outputs.qt_dir }}"
@@ -59,13 +64,6 @@ jobs:
 
           echo "Qt6_DIR=$qtDir" >> $env:GITHUB_ENV
           echo "$(Join-Path $qtDir 'bin')" >> $env:GITHUB_PATH
-
-          foreach ($candidate in @("C:\mingw64\bin", "C:\msys64\mingw64\bin")) {
-            if (Test-Path (Join-Path $candidate "g++.exe")) {
-              echo $candidate >> $env:GITHUB_PATH
-              break
-            }
-          }
 
           if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
             choco install ninja -y --no-progress
@@ -87,15 +85,6 @@ jobs:
           New-Item -ItemType Directory -Force -Path release_deploy | Out-Null
           Copy-Item "build\windows-companion.exe" "release_deploy\windows-companion.exe"
           & "$env:Qt6_DIR\bin\windeployqt.exe" --release --no-translations --dir release_deploy "release_deploy\windows-companion.exe"
-
-          # Ensure MinGW runtime DLLs are bundled alongside the executable
-          $mingwBin = (Get-Command g++.exe).Source | Split-Path -Parent
-          foreach ($dll in @("libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll")) {
-            $src = Join-Path $mingwBin $dll
-            if (Test-Path $src) {
-              Copy-Item $src "release_deploy\$dll" -Force
-            }
-          }
 
       - name: Create Portable ZIP
         shell: pwsh
