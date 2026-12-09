@@ -386,7 +386,7 @@ void LocalShareServer::onWebSocketDisconnected()
 
 QString LocalShareServer::getPinPromptPage() const
 {
-    return R"(
+    return R"HTML(
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -422,12 +422,12 @@ QString LocalShareServer::getPinPromptPage() const
     </script>
 </body>
 </html>
-    )";
+    )HTML";
 }
 
 QString LocalShareServer::getEmbeddedWebpage(const QString &token) const
 {
-    QString html = R"(
+    QString html = R"HTML(
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -739,7 +739,7 @@ QString LocalShareServer::getEmbeddedWebpage(const QString &token) const
     </script>
 </body>
 </html>
-    )";
+    )HTML";
     html.replace(QStringLiteral("__COMPANION_TOKEN__"), token);
     return html;
 }
