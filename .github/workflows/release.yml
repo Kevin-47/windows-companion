@@ -32,6 +32,7 @@ jobs:
           echo "version=$ver" >> $env:GITHUB_OUTPUT
 
       - name: Install Qt 6 (MinGW 64-bit)
+        id: install-qt
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.1'
@@ -39,20 +40,36 @@ jobs:
           target: 'desktop'
           arch: 'win64_mingw'
           modules: 'qthttpserver qtwebsockets'
-          install-deps: 'true'
 
-      - name: Setup MinGW & Ninja in PATH
+      - name: Setup MinGW, Ninja & Qt in PATH
         shell: pwsh
         run: |
-          $qtBin = Join-Path $env:Qt6_DIR "bin"
-          $mingwDirs = Get-ChildItem "C:\Qt\Tools" -Directory -Filter "mingw*" -ErrorAction SilentlyContinue
-          foreach ($d in $mingwDirs) {
-            $bin = Join-Path $d.FullName "bin"
-            if (Test-Path $bin) {
-              echo "$bin" >> $env:GITHUB_PATH
+          $qtDir = "${{ steps.install-qt.outputs.qt_dir }}"
+          if ([string]::IsNullOrWhiteSpace($qtDir)) { $qtDir = $env:Qt6_DIR }
+          if ([string]::IsNullOrWhiteSpace($qtDir)) { $qtDir = $env:QT_ROOT_DIR }
+          if ([string]::IsNullOrWhiteSpace($qtDir)) {
+            $found = Get-ChildItem -Path "D:\a", "C:\Qt" -Filter "Qt6Config.cmake" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found) {
+              $qtDir = (Get-Item $found.DirectoryName).Parent.Parent.Parent.FullName
             }
           }
-          echo "$qtBin" >> $env:GITHUB_PATH
+          if ([string]::IsNullOrWhiteSpace($qtDir) -or -not (Test-Path $qtDir)) {
+            throw "Could not locate installed Qt6 directory."
+          }
+
+          echo "Qt6_DIR=$qtDir" >> $env:GITHUB_ENV
+          echo "$(Join-Path $qtDir 'bin')" >> $env:GITHUB_PATH
+
+          foreach ($candidate in @("C:\mingw64\bin", "C:\msys64\mingw64\bin")) {
+            if (Test-Path (Join-Path $candidate "g++.exe")) {
+              echo $candidate >> $env:GITHUB_PATH
+              break
+            }
+          }
+
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
+          }
 
       - name: Configure with CMake
         shell: pwsh
