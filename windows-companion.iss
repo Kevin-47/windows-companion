@@ -2,11 +2,13 @@
 ; SEE THE DOCUMENTATION FOR DETAILS ON CREATING INNO SETUP SCRIPT FILES!
 
 #define MyAppName "windows-companion"
-#define MyAppVersion "1.1.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "2.0.0"
+#endif
 #define MyAppPublisher "kevingeorge"
-#define MyAppURL "https://github.com/DoonMad/windows-companion"
+#define MyAppURL "https://github.com/Kevin-47/windows-companion"
 #define MyAppExeName "windows-companion.exe"
-#define MyAppAssocName MyAppName + "-1.1.0-setup"
+#define MyAppAssocName MyAppName + "-" + MyAppVersion + "-setup"
 #define MyAppAssocExt ".myp"
 #define MyAppAssocKey StringChange(MyAppAssocName, " ", "") + MyAppAssocExt
 
@@ -36,7 +38,7 @@ DisableProgramGroupPage=yes
 ; Uncomment the following line to run in non administrative install mode (install for current user only).
 ;PrivilegesRequired=lowest
 OutputDir=installer
-OutputBaseFilename=windows-companion-1.1.0-setup
+OutputBaseFilename=windows-companion-{#MyAppVersion}-setup
 SetupIconFile=icon.ico
 SolidCompression=yes
 WizardStyle=modern

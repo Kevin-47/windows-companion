@@ -1,0 +1,108 @@
+name: Build and Release Windows Companion
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v2.0.0)'
+        required: true
+        default: 'v2.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine version
+        id: version
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ github.event.inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $ver = $tag.TrimStart('v')
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          echo "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Install Qt 6 (MinGW 64-bit)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_mingw'
+          modules: 'qthttpserver qtwebsockets'
+          install-deps: 'true'
+
+      - name: Setup MinGW & Ninja in PATH
+        shell: pwsh
+        run: |
+          $qtBin = Join-Path $env:Qt6_DIR "bin"
+          $mingwDirs = Get-ChildItem "C:\Qt\Tools" -Directory -Filter "mingw*" -ErrorAction SilentlyContinue
+          foreach ($d in $mingwDirs) {
+            $bin = Join-Path $d.FullName "bin"
+            if (Test-Path $bin) {
+              echo "$bin" >> $env:GITHUB_PATH
+            }
+          }
+          echo "$qtBin" >> $env:GITHUB_PATH
+
+      - name: Configure with CMake
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$env:Qt6_DIR"
+
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --parallel
+
+      - name: Deploy Qt & runtime dependencies
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release_deploy | Out-Null
+          Copy-Item "build\windows-companion.exe" "release_deploy\windows-companion.exe"
+          & "$env:Qt6_DIR\bin\windeployqt.exe" --release --no-translations --dir release_deploy "release_deploy\windows-companion.exe"
+
+          # Ensure MinGW runtime DLLs are bundled alongside the executable
+          $mingwBin = (Get-Command g++.exe).Source | Split-Path -Parent
+          foreach ($dll in @("libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll")) {
+            $src = Join-Path $mingwBin $dll
+            if (Test-Path $src) {
+              Copy-Item $src "release_deploy\$dll" -Force
+            }
+          }
+
+      - name: Create Portable ZIP
+        shell: pwsh
+        run: |
+          $zipName = "windows-companion-${{ steps.version.outputs.version }}-win64-portable.zip"
+          Compress-Archive -Path "release_deploy\*" -DestinationPath $zipName -Force
+
+      - name: Build Inno Setup Installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y
+          }
+          & $iscc "/DMyAppVersion=${{ steps.version.outputs.version }}" windows-companion.iss
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: windows-companion ${{ steps.version.outputs.tag }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            installer\windows-companion-${{ steps.version.outputs.version }}-setup.exe
+            windows-companion-${{ steps.version.outputs.version }}-win64-portable.zip
