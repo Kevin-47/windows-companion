@@ -14,6 +14,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QUuid>
+#include <QWidget>
 
 class ScreenCaptureOverlay : public QWidget
 {
