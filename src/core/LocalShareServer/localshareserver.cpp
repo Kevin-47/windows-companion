@@ -11,6 +11,10 @@
 #include <QUrlQuery>
 #include <QUuid>
 #include <QDateTime>
+#include <QtGlobal>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+#include <QHttpHeaders>
+#endif
 #include <FileShare/filesharemanager.h>
 #include <ClipboardSync/clipboardsyncmanager.h>
 
@@ -332,7 +336,14 @@ QHttpServerResponse LocalShareServer::handleMainPage(const QHttpServerRequest &r
     }
     QString token = extractToken(request);
     QHttpServerResponse response("text/html", getEmbeddedWebpage(token).toUtf8());
-    response.setHeader("Set-Cookie", QString("companion_token=%1; Path=/; SameSite=Lax").arg(m_pairingPin).toUtf8());
+    const QByteArray cookieVal = QString("companion_token=%1; Path=/; SameSite=Lax").arg(m_pairingPin).toUtf8();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    QHttpHeaders headers = response.headers();
+    headers.append(QHttpHeaders::WellKnownHeader::SetCookie, cookieVal);
+    response.setHeaders(std::move(headers));
+#else
+    response.setHeader("Set-Cookie", cookieVal);
+#endif
     return response;
 }
 
