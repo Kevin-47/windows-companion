@@ -48,8 +48,6 @@ private:
 
 #ifdef Q_OS_WIN
     void *m_keyboardHook = nullptr;
-    static TextExpanderManager *s_instance;
-    static long long __stdcall lowLevelKeyboardProc(int nCode, unsigned long long wParam, long long lParam);
 #endif
 };
 

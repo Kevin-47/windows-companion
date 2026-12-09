@@ -47,13 +47,19 @@ protected:
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
-        p.drawPixmap(0, 0, m_desktopPixmap);
+        p.drawPixmap(rect(), m_desktopPixmap);
+        const qreal dpr = m_desktopPixmap.devicePixelRatio();
 
         if (m_mode == OcrRegion) {
             p.fillRect(rect(), QColor(0, 0, 0, 95));
             if (m_dragging && !m_selectionRect.isNull()) {
                 const QRect norm = m_selectionRect.normalized();
-                p.drawPixmap(norm, m_desktopPixmap, norm);
+                const QRect srcNorm(
+                    qRound(norm.x() * dpr),
+                    qRound(norm.y() * dpr),
+                    qRound(norm.width() * dpr),
+                    qRound(norm.height() * dpr));
+                p.drawPixmap(norm, m_desktopPixmap, srcNorm);
                 p.setPen(QPen(QColor(96, 205, 255), 2));
                 p.drawRect(norm);
             }
@@ -75,7 +81,9 @@ protected:
         if (ly + loupeSize + 44 > height()) ly = cursor.y() - loupeSize - 44;
 
         const QRect loupeRect(lx, ly, loupeSize, loupeSize);
-        const QRect srcRect(cursor.x() - sampleRadius, cursor.y() - sampleRadius,
+        const int px = qRound(cursor.x() * dpr);
+        const int py = qRound(cursor.y() * dpr);
+        const QRect srcRect(px - sampleRadius, py - sampleRadius,
                             sampleRadius * 2 + 1, sampleRadius * 2 + 1);
 
         p.setRenderHint(QPainter::SmoothPixmapTransform, false);

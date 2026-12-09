@@ -6,13 +6,29 @@
 #include <QDebug>
 #include <QFileInfo>
 #include <QMetaObject>
+#include <functional>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
-#endif
+static MacroRecorder *g_macroRecorderInstance = nullptr;
+static std::function<void(quint32, quint32)> g_macroRecorderDispatch;
 
-#ifdef Q_OS_WIN
-MacroRecorder *MacroRecorder::s_instance = nullptr;
+static LRESULT CALLBACK macroRecorderKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam)
+{
+    if (nCode == HC_ACTION && g_macroRecorderInstance && (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN)) {
+        const KBDLLHOOKSTRUCT *kb = reinterpret_cast<const KBDLLHOOKSTRUCT *>(lParam);
+        if (kb && !(kb->flags & LLKHF_INJECTED)) {
+            const quint32 vk = kb->vkCode;
+            const quint32 scan = kb->scanCode;
+            QMetaObject::invokeMethod(g_macroRecorderInstance, [vk, scan]() {
+                if (g_macroRecorderDispatch) {
+                    g_macroRecorderDispatch(vk, scan);
+                }
+            }, Qt::QueuedConnection);
+        }
+    }
+    return CallNextHookEx(nullptr, nCode, wParam, lParam);
+}
 #endif
 
 MacroRecorder::MacroRecorder(QObject *parent)
@@ -43,10 +59,11 @@ void MacroRecorder::startRecording()
     m_recording = true;
 
 #ifdef Q_OS_WIN
-    s_instance = this;
+    g_macroRecorderInstance = this;
+    g_macroRecorderDispatch = [this](quint32 vk, quint32 scan) { handleKeyEvent(vk, scan); };
     m_keyboardHook = SetWindowsHookExW(
         WH_KEYBOARD_LL,
-        reinterpret_cast<HOOKPROC>(lowLevelKeyboardProc),
+        macroRecorderKeyboardProc,
         GetModuleHandleW(nullptr),
         0);
     if (!m_keyboardHook) {
@@ -73,8 +90,9 @@ QList<QSharedPointer<Action>> MacroRecorder::stopRecording()
         UnhookWindowsHookEx(reinterpret_cast<HHOOK>(m_keyboardHook));
         m_keyboardHook = nullptr;
     }
-    if (s_instance == this) {
-        s_instance = nullptr;
+    if (g_macroRecorderInstance == this) {
+        g_macroRecorderInstance = nullptr;
+        g_macroRecorderDispatch = nullptr;
     }
 #endif
 
@@ -222,22 +240,3 @@ void MacroRecorder::handleKeyEvent(quint32 vkCode, quint32 scanCode)
     Q_UNUSED(scanCode);
 #endif
 }
-
-#ifdef Q_OS_WIN
-LRESULT CALLBACK MacroRecorder::lowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam)
-{
-    if (nCode == HC_ACTION && s_instance && (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN)) {
-        const KBDLLHOOKSTRUCT *kb = reinterpret_cast<const KBDLLHOOKSTRUCT *>(lParam);
-        if (kb && !(kb->flags & LLKHF_INJECTED)) {
-            const quint32 vk = kb->vkCode;
-            const quint32 scan = kb->scanCode;
-            QMetaObject::invokeMethod(s_instance, [vk, scan]() {
-                if (s_instance) {
-                    s_instance->handleKeyEvent(vk, scan);
-                }
-            }, Qt::QueuedConnection);
-        }
-    }
-    return CallNextHookEx(nullptr, nCode, wParam, lParam);
-}
-#endif

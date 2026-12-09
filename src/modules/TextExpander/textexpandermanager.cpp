@@ -11,11 +11,30 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QUuid>
+#include <functional>
 #include <vector>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
-TextExpanderManager *TextExpanderManager::s_instance = nullptr;
+static TextExpanderManager *g_textExpanderInstance = nullptr;
+static std::function<void(quint32, quint32)> g_textExpanderDispatch;
+
+static LRESULT CALLBACK textExpanderKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam)
+{
+    if (nCode == HC_ACTION && g_textExpanderInstance && (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN)) {
+        const KBDLLHOOKSTRUCT *kb = reinterpret_cast<const KBDLLHOOKSTRUCT *>(lParam);
+        if (kb && !(kb->flags & LLKHF_INJECTED)) {
+            const quint32 vk = kb->vkCode;
+            const quint32 scan = kb->scanCode;
+            QMetaObject::invokeMethod(g_textExpanderInstance, [vk, scan]() {
+                if (g_textExpanderDispatch) {
+                    g_textExpanderDispatch(vk, scan);
+                }
+            }, Qt::QueuedConnection);
+        }
+    }
+    return CallNextHookEx(nullptr, nCode, wParam, lParam);
+}
 #endif
 
 TextExpanderManager::TextExpanderManager(QObject *parent)
@@ -160,10 +179,11 @@ void TextExpanderManager::installHook()
     if (m_keyboardHook) {
         return;
     }
-    s_instance = this;
+    g_textExpanderInstance = this;
+    g_textExpanderDispatch = [this](quint32 vk, quint32 scan) { handleKeyEvent(vk, scan); };
     m_keyboardHook = SetWindowsHookExW(
         WH_KEYBOARD_LL,
-        reinterpret_cast<HOOKPROC>(lowLevelKeyboardProc),
+        textExpanderKeyboardProc,
         GetModuleHandleW(nullptr),
         0);
     if (!m_keyboardHook) {
@@ -179,8 +199,9 @@ void TextExpanderManager::uninstallHook()
         UnhookWindowsHookEx(reinterpret_cast<HHOOK>(m_keyboardHook));
         m_keyboardHook = nullptr;
     }
-    if (s_instance == this) {
-        s_instance = nullptr;
+    if (g_textExpanderInstance == this) {
+        g_textExpanderInstance = nullptr;
+        g_textExpanderDispatch = nullptr;
     }
 #endif
     m_buffer.clear();
@@ -328,22 +349,3 @@ void TextExpanderManager::performExpansion(const QString &trigger, const QString
     Q_UNUSED(replacement);
 #endif
 }
-
-#ifdef Q_OS_WIN
-LRESULT CALLBACK TextExpanderManager::lowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam)
-{
-    if (nCode == HC_ACTION && s_instance && (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN)) {
-        const KBDLLHOOKSTRUCT *kb = reinterpret_cast<const KBDLLHOOKSTRUCT *>(lParam);
-        if (kb && !(kb->flags & LLKHF_INJECTED)) {
-            const quint32 vk = kb->vkCode;
-            const quint32 scan = kb->scanCode;
-            QMetaObject::invokeMethod(s_instance, [vk, scan]() {
-                if (s_instance) {
-                    s_instance->handleKeyEvent(vk, scan);
-                }
-            }, Qt::QueuedConnection);
-        }
-    }
-    return CallNextHookEx(nullptr, nCode, wParam, lParam);
-}
-#endif
